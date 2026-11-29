@@ -5136,3 +5136,96 @@ User 级 `1` ⇒ 一批 legacy 用例误入桶模式假红。**判绿不认 `$LA
 5. **`git clang-format HEAD` 要求工作树已 `git add` 该文件**（未暂存被拒）；复验口径 = `git clang-format --diff HEAD` 且 diff 必须为 0 行。
 
 **证据路径（`reports/**` 不入库）。** `reports\fluxing-br-1g\` 下：`gate-p0-run-stage2b.log`（门禁四行）/ `stage2b-build.1.3.14.log` + `.cmd`（构建出包）/ `stage2-install.log` + `stage2-install.ps1`（装机）/ `stage2-bump-1.3.14.ps1`（升版）/ `stage2d-wait-kboth.ps1` + `stage2d-wait-state.txt` + `stage2d-kb-evidence.txt`（等待器与 43 行命中证据）/ `stage2d-classify-attrib.log`（归因轮全文）/ `judge4-v2-older-attrib.tsv`（6 条红逐条）/ `stage2-judge4-verdict.md`（判据④ 裁定书）/ `stage2r2-judge4-hlc-compare-20261127.md` / `stage2d-progress.md`。阶段正文 = `docs/relay/stage-2-inventory.md` **§14**（append-only 追加，§1–§13 属第 1 代链、未改动）。
+
+## AO（2026-11-27 18:57 · 冲突核查轮：relay 另起会话 
+elay-02of06 与本会话交叉写入核查 ⇒ **无 Git 层冲突**，仅 1 处旧口径残留已修；链停 **阶段 2 locked**）
+
+**背景。** 用户 2026-11-27 18:54 指令：relay 工具触发了另一会话并行执行任务，要求核查两会话是否冲突、有冲突则修，然后更新 handoff + 一句话接力 prompt。两个会话的事实：① 本会话（`mvs_a7c42bf79b174d8981590c3598d59676`）在 16:19 前把「摘掉阶段 3、先修 P0 假空」落到 5 个文档并入库 `e653ae4`；② 另一会话 = 接力链第 2 环 `relay-02of06`（`mvs_f16dfeac5e2445b4a34f60f39d1dfc25`）执行阶段 2 修复 + 重判轮，入库 `35fbdfa`（缺陷 ①-1 修复 + 升版 1.3.14）与 `50f8faa`（阶段 2 收口判 FAIL、停链），详见 `## AN`。本轮**只读核查 + 文档修订**，未改产品代码、未发生产请求。
+
+**核查方法与结论（五项口径，逐条盘上回读）。**
+
+| # | 口径 | 结论 | 证据 |
+|---|---|---|---|
+| 1 | 历史是否被改写 | **否** | 提交链线性 `b4c7f27 → e653ae4 → 35fbdfa → 50f8faa`；`git log --oneline --ancestry-path e653ae4..HEAD` 恰列 2 个新提交 ⇒ `e653ae4` 仍是 `HEAD` 祖先 |
+| 2 | 远端与本地是否一致 | **是** | `ls-remote kizemo refs/heads/feat/100-cloud-sync` = `50f8faaafcd6aa6f08cc68a51411ec07c94e3d4f` = `git rev-parse HEAD` |
+| 3 | 我方暂存内容是否丢失 | **否** | 本会话 `e653ae4` 时用 `--only` 提交，把 3 个 C++ 文件 + `CHANGELOG.md` + `version.txt` 留在索引；`35fbdfa` 正好入库这 5 个文件（+361 −16）⇒ 内容被正常收走、未丢；当前 `git diff --cached --name-only` 为空 |
+| 4 | 同文件是否互相覆盖 | **否** | `e653ae4..HEAD` 内 `docs/plan-relay.md` **零改动**（本轮写本节前再次断言通过），阶段标题仍在 `:50`(阶段 1) / `:62`(阶段 2) / `:74`(阶段 3 = P0 假空修复) / `:92`(阶段 4) / `:97`(阶段 5) / `:103`(阶段 6)；接力 prompt 文件我方 `:7` 阶段变更声明**保留**，对方在其基础上改写 `:18` / `:34` / `:50`（相对 `e653ae4` = +28 −24） |
+| 5 | 阶段语义是否自相矛盾 | **曾 1 处，已修** | `docs/relay/stage-2-inventory.md:261` 原仍把「80,000→20,000」挂在「阶段 3」，与同文件 `:416` 及 15:47 裁定矛盾 ⇒ 本轮改为「原裁『落 20,000』已作废（D1 退役、切 `jury.xin`）」，落点改指 `stage-2-rulings-20261127.md` 顶部横幅 + `plan-relay.md` §2 |
+
+**reflog 旁证。** 对方先提交过带 BOM 的提交信息（`d6aad44` / `4beb32f`），随后 `reset: moving to HEAD~2` 重提交为 `35fbdfa` / `50f8faa` —— 是**对方自行修正 BOM**，不是回滚我方提交；`git reflog` 与最终链一致。
+
+**本轮必须继承的新事实（语义层，比 `## AN` 收口时更进一步）。**
+
+1. 链已停在 `status=blocked`：`current_stage=2` / `max_stages=6` / 判据 `①PASS ②PASS ③PASS ④FAIL`，`bucket_older=6` 全归因 `RED_bucket_hlc_exceeds_cutoff`（6 键明细 `reports\fluxing-br-1g\judge4-v2-older-attrib.tsv`），连续两轮同判 ⇒ 命中 `stop_conditions` 的「same acceptance failed twice」。
+2. **阶段 3 槽位已生效但未开工，其起手前提从「阶段 2 完成」变为「阶段 2 由人工解阻」**。台账闸门 `set_status=running` 被拒 ⇒ 恢复只能走人类换代（归档旧台账 → 重跑 `start-relay.ps1`），新会话不得自行起环。
+3. 阶段 3 语义唯一权威 = `docs/plan-relay.md` §2（P0 假空修复）；台账 `stage_titles[2]` 仍是旧「写预算」文案，闸门无改写动作，靠三处声明兜底（`plan-relay.md` §2 / `stage-2-rulings-20261127.md` 顶部横幅 / 接力 prompt `:7`）。
+4. `e653ae4` 的三份派生文档降级结论不变：`stage-2-wb-accounting-review-20261127.md` = D1 迁移期历史测算（保留 `80,001` / 每行 4 计费行 / 写放大 9× 的实测标定），`stage-2-wb-selfproof-20261127.md` 证据对象作废、实测留档；ADR 0082 与 spec 104 从未创建。
+
+**未闭环（本轮未触碰，下一环必读）。** ① 判据④ 的人工裁定二选一（移动 `1795565189774` 截止值 / 接受 6 键）+ 是否先跑「重读 `bucket_older`」的廉价证伪试验（本轮 901 桶已全部推上去，复看即可判「重锚抬高」假设），**均未执行**。② 侧车 `phase` 写回 `0` 未验证：User 级变量已 `0`，但运行中 `pid 396228` 的进程环境块快照仍 `1`（`std::getenv` 读快照），验证要等下一次自然启动，**禁杀进程**（会重置 `startup_pending_`）。③ 今日 D1 额度已用到 93,982 / 100,000 ⇒ `reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` **今日禁跑**，排 2026-11-28 08:00（北京时间）后；生产残留（探针账号 `wb.probe.1127150009@aiec.fun` + `sync_items` 20,000 行 + R2 1 个 32 B 对象）未清。④ 阶段 6 三条前置仍未裁定（`stage-2-decisions-sheet.md:170-172`）。⑤ 规则 1 盲区未修 ⇒ 切读仍禁；503 根因未定；`AC-09` 仍 FAIL；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；桶阶段 3/4 仍禁。
+
+**本轮改动面（3 文件，纯文档）。** `docs/relay/stage-2-inventory.md`（§11 表格第 5 行订正）+ 本节 `## AO` + `docs/archive/prompts/prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md`（阅读清单第 2 条改指本节）。产品代码、台账 `docs\relay.json`（`sha256 3CA952FBF8D4C42575FB121E584A13C5EE05FD204CBBBC583419681B1EA5A728`，未改）、版本 `1.3.14`、门禁基线 `PASS=1047 FAIL=0`、安装包全部未动。提交授权：本轮指令只要求「修冲突 + 更新 handoff + 一句话 prompt」，**未含 git 写授权** ⇒ 未提交；若随后授权，按「显式路径 `git add` + `git commit --only` + 代理推送 + `ls-remote`/`rev-parse` 逐字相等」收口。
+
+**证据路径。** 本轮回读全部为只读 git / 字节级校验，未落独立日志；可复现命令：`git log --oneline --ancestry-path e653ae4..HEAD`、`git -c http.proxy=http://127.0.0.1:7897 -c https.proxy=http://127.0.0.1:7897 ls-remote kizemo refs/heads/feat/100-cloud-sync`、`git diff --name-only e653ae4..HEAD -- docs/plan-relay.md`、`git reflog -18`。`## AN` 的证据路径（`reports\fluxing-br-1g\**`）仍然有效。
+
+## AP（2026-11-29 09:31 · 判据④ 用推送后新快照重读 ⇒ **改判 PASS**；旧 FAIL 定性为时间戳错位假红；链已换代重启 · **未改任何产品代码**）
+
+**背景。** 上一节 `## AO` 收口时链停在 `status=blocked`，停链唯一原因 = 四道判据中 **判据④ = FAIL**（旧快照 6 条 `bucket_older` 全为 `RED_bucket_hlc_exceeds_cutoff`，且连续两轮同判）。用户 2026-11-27 指令「**先重读云端桶再定**」⇒ 本会话改用**桶推送之后**抓取的新快照重跑判据④；判 PASS 后用户 2026-11-29 指令「**记 PASS 并重启链**」，并否掉「只记 PASS 不重启」与「先改判据文本再定」两个备选。
+
+**判据④ 新结论 = PASS（替代口径，非字面口径）。** 口径 = `docs\plan-relay.md` §5.D-1「**桶侧不得旧于本地**」，判绿 = **`unmapped=0` 且 `bucket_older=0`**；`extra_in_bucket` 已明文退出本判据。四样本实测（键集恒 **94,589**，`http_errors=0`、`item_count_mismatch=0`、四份全 `VERDICT=OK`）：
+
+| 样本 | equal | bucket_newer | bucket_older | unmapped |
+|---|---|---|---|---|
+| `live`（真侧车，本轮唯一判绿对象） | 94,589 | 0 | **0** | **0** |
+| `good`（12:07 旧副本） | 94,573 | 16 | 0 | 0 |
+| `bad-newer`（向 `good` 注入 500 条本地更新） | 94,073 | **516** | 0 | 0 |
+| `bad-older`（向 `good` 注入 500 条桶内更新） | 94,073 | 16 | **500** | 0 |
+
+**鉴别力（判绿不是零命中盲区）。** `good` 的 16 条 `bucket_newer` 精确并入 `bad-newer` 的 516（16+500）；`bad-older` 的 500 条 `bucket_older` 恰等于注入量（0+500）⇒ 探针对「已知偏差」逐条可数、方向可分，`live` 的 0/0 才有判绿含义。
+
+**旧 FAIL 作废，定性 = 时间戳错位导致的假红（不是 6 条真差异）。** 旧快照抓取窗口 **12:01–12:07**，而桶推送实际发生在 **15:55–16:09**，归因轮 **14:48** ⇒ 用「推送前」的桶内容去比「推送后」的本地 HLC，必然得出「桶落后于本地」。新快照：**2026-11-27 19:55:21** 起以 D1 侧 `SELECT id, r2_key, item_count, cipher_len FROM sync_buckets … ORDER BY id`（`rows=1024` / `sum_item_count=94589`）逐桶 `object get`（throttle 16，耗时 448 s）⇒ **20:03:00** 收官，`length_mismatch=0 of 1024`、`items=94589`、`distinct_item_keys=94589`、`dup_item_keys=0`。
+
+**桶侧 HLC 分布（同轮只读回读）。** `n=94589 min=1795339039468 max=1795771282333 gt_cutoff=54576`；`cutoff_ms=1795565189774`（= 2026-11-25 08:06:29 本地）。**54,576 这个数必须与结论一起披露**：这些行的 HLC 晚于截止值，但在分类结果里它们全部落 `equal`（与本地语义指纹侧车一致）⇒ 说明「任一 `bucket_hlc.ms > cutoff` 即判红」的字面读法会把**正常推送**判红。
+
+**未擅自改的裁定文本（待改述项，下一环必读）。** `docs\relay\stage-2-rulings-20261127.md` §1.3 ③ 的字面表述与判绿定义自相矛盾（见上条 54,576）。用户本轮未选「先改文本再定」⇒ **本轮不改该文件**，仅登记建议改述为「**每一条 `bucket_older` 行的 HLC 必须 ≤ 截止值**」。风险：新链重跑判据④ 若按字面读法会被误判红。
+
+**链已换代（这是本轮最关键的状态变更）。** ① 旧 `status=blocked` 台账经 `rm --`（回收站）删除，**删除前未留下字节级副本**；此前登记的「已归档为 `docs\relay\archive\relay-20261127-stage2-blocked-judge4pass.json`（7,049 B，与旧台账逐字节相同）」= **失实指针**（2026-11-29 订正：该文件名全仓 0 命中，`docs\relay\archive\` 实数只有 1 个文件）⇒ **现存最接近的追溯记录** = `docs\relay\archive\relay-20261127-stage2-blocked.json`（7,049 B / `2026-11-27 13:20:37` / `started_at=2026-11-27T09:57:37` / `current_stage=2` / `status=blocked` / `blocked_on[]` **4 条**：判据① 503、判据③ 口径、判据④ FAIL、六项待裁定），但它 `updated_at=13:20:37` 早于该段 `finished_at=13:24:00` ⇒ **不能证明与 11-29 删除的那份逐字节相同**，故不得宣称「旧台账已完整归档」；② 重跑 `docs\relay\start-relay.ps1`（`LAUNCH_EXIT=0`、`OK ledger_bootstrapped bytes=2752`、`OK prompt_written path=docs\relay\next-relay-prompt.txt bytes=5163`、`LOCK_ACQUIRED holder=start-relay:542432 stage=1 ttl_s=1800`）⇒ 新台账回读 = **`status=running` / `current_stage=1` / `max_stages=6` / `next_session_id=null` / 2,752 B / `started_at=2026-11-29T09:30:31.8808554+08:00`**；③ 新台账 `stages[]` / `sessions[]` / `notes[]` / `blocked_on[]` **全为空** ⇒ **历史事实只存在于本 handoff 与接力 prompt**，新环必须先读这两份再动手；④ `stage_titles` 已同轮修正并逐字回读一致：**第 2 段**注明「判据④ 已于 2026-11-29 用推送后快照重判 PASS，本环只做零改动复核，不写代码不出包不装机」，**第 3 段**由作废的「写预算阈值落盘 20000」改为 **P0 假空修复**。
+
+**新链阶段序列（权威 = 台账 `stage_titles`，语义细则仍以 `docs\plan-relay.md` §2 为准）。** 1. 确认环（零改动复核：`1d86d8c` 祖先 + 门禁四行 + 结论仍成立，不出包不写代码）；2. 修复+重判轮（仅零改动复核判据④，不写代码不出包不装机）；3. P0 假空修复（机制定性只读 → 失败复现用例须先能红 → 修复 → 门禁 + 出包装机 + 真机）；4. R2 对象体核对与搬运；5. PG 快照重导重灌与一致性核对；6. 切源 W7 四段落地与收口交接（桶阶段相位冻结 0/1）。
+
+**旧 FAIL 遗留的 6 条 `bucket_older` 机制仍未坐实（登记，非结论）。** 新快照已把它归零替代，但未复看证伪；最可能 = 语义侧车「旧口径行抬高本地 HLC」的重锚分支（ADR 0076 D2-5a-9）。旧明细 `reports\fluxing-br-1g\judge4-v2-older-attrib.tsv` 保留、**不删**。
+
+**红线全部不变（逐字继承 `## AO`）。** `AC-09` 仍 **FAIL 不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；**桶阶段 3（切读）/ 4（退役）仍禁**（规则 1 盲区未修 + 云端历史 40,061 条桶化覆盖虽已达成但不构成开闸依据）；生产 D1 / R2 / Cloudflare 只读；不动用户词典（D10）；`WeaselServer` 绝不杀不重启。
+
+**顺带观察（不属判据④）。** `legacy_vs_sidecar`（live）= `equal=149` / `legacy_older=39962` / `unmapped=1`（Σ=40,112），属桶化后老表成「影子表」的预期效应；`gap_total=1`、`catB_local_unknown=1`、`catC_unmappable=0`。
+
+**未闭环（下一环必读，状态回读自本会话）。** ① `reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 因 2026-11-27 D1 额度 93,982/100,000 当日禁跑，**现已过窗口仍未跑**；生产残留（探针账号 `wb.probe.1127150009@aiec.fun` + `sync_items` 20,000 行 + R2 1 个 32 B 对象）未清。② 侧车 `phase` 写回 `0` 未验证：运行中 `pid 396228` 的进程环境块快照仍 `1`（`std::getenv` 读快照），验证只能等下一次自然启动，**禁杀进程**。③ 阶段 6 三条前置仍未裁定（`docs\relay\stage-2-decisions-sheet.md:170-172`）。④ 规则 1 盲区未修；503 根因未定。
+
+**本轮改动面（纯文档，3 个动作）。** handoff 本 `## AP`（追加，未改既有字节）+ `docs\archive\prompts\prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md`（就地改写）+ 台账换代（归档 → 删除 → 重跑启动器）。产品代码、版本 `1.3.14`、门禁基线 `PASS=1047 FAIL=0`、安装包、`docs\relay\stage-2-rulings-20261127.md` 全部未动。**未 commit、未 push**（本轮指令只含「记 PASS + 重启链」与「写 handoff / 改写 prompt」，不含 git 写授权）。
+
+**证据路径（`reports/**` 不入库）。** `reports\fluxing-br-1g\stage2-judge4-reread-verdict.md`（本轮裁定书，6,208 B：§0 结论 / §1 时间戳错位表 / §2 取证链 / §3 四样本鉴别力 / §4 四准入 / §5 判据文本缺陷 / §6 附带观察 / §7 证据全路径）+ `reports\fluxing-br-1g\judge4-v2-older-attrib-reread.tsv`（**仅表头**，即 older 空集）+ `reports\fluxing-br-1g\stage2-judge4-verdict.md`（旧 FAIL 版，作废但保留）。抓取与归因脚本在 `tmp\relay03\`（不入库）：`fetch-r2-buckets.ps1`、`classify-r2.ps1`、`classify-r2-reread.ps1`（参数化副本，仅加 `-R2BlobDir`）、`run-stage2-reread.ps1`、`stage2-reread-run.log`、`r2objs-reread\`（1,024 个对象体）、`bucket-hlc-map-reread.tsv`（9,711,136 B）、`classify-reread-live\gap-summary.txt` 等四份摘要。
+
+## AQ（2026-11-29 09:5x · 接力链 `relay-01of06` 阶段 1 **确认环**（第 3 代链首环）：三件只读判据 **3/3 PASS** ⇒ 链条推进到阶段 2；**零产品代码改动 / 零出包 / 零装机 / 零生产写**）
+
+**背景。** `## AP` 记：判据④ 已用推送后新快照重判 **PASS**（旧 FAIL 定性 = 时间戳错位假红），旧 `status=blocked` 台账被删后重跑 `docs\relay\start-relay.ps1` 换代 ⇒ 新台账 `status=running` / `current_stage=1` / `max_stages=6` / `started_at=2026-11-29T09:30:31.8808554+08:00`，`stages[]` / `sessions[]` / `notes[]` / `blocked_on[]` **全为空** ⇒ 历史事实只存在于 `## AP` 与接力 prompt。本环 = 新链第 1 环，按 `docs\plan-relay.md` §2 阶段 1 执行**确认环**（零改动复核）。
+
+**执行前校验（盘上回读）。** `docs\relay.json`：`status=running` / `current_stage=1` / `max_stages=6`，`sha256=B7B5BE8F1F0F69BCC32DB8A33F075BD29ED6D108D97E946C25690AA51F6F9CBD`（bootstrap 态）⇒ `status==running` ✓ / `current_stage==1` ✓ / `1 <= 6` ✓ ⇒ **允许推进**。互斥锁：`state=LIVE holder=start-relay:542432 prev_holder= stage=1 ttl_s=1800`（启动器进程持有 ⇒ 本环接管）。分支 `feat/100-cloud-sync`，执行前 HEAD = `50f8faaafcd6aa6f08cc68a51411ec07c94e3d4f`，执行前远端 `git ls-remote kizemo refs/heads/feat/100-cloud-sync` = **同一 SHA**（远端与本地一致）。
+
+**三件判据（逐条实测，全绿）。**
+
+| 判据 | 实测 | 判定 |
+|---|---|---|
+| ① 祖先确认 | `git merge-base --is-ancestor 1d86d8c HEAD` → `ANCESTOR_EXIT=0`；`1d86d8c` = `2026-11-27 11:10:49 feat(WeaselServer): 规则 1 v2 改用桶空间库存证据 + F3 桶端点 HTTP 状态诊断行` | **PASS** |
+| ② 门禁四行复跑 | `PASS=1047` / `FAIL=0` / `UFFFD_COUNT=0` / `CLANGFORMAT_HUNK_DRIFT=0`（旁证 `CLANGFORMAT_WHOLEFILE_DRIFT=3` = HEAD 存量，不进判据） | **PASS** |
+| ③ 阶段 1 结论仍成立 | 结论面改动 **1 个提交**（`35fbdfa`），逐条比对后 **不推翻**任何裁定（见下表） | **PASS** |
+
+**判据② 的执行与防假绿核验。** 跑前 `$env:FLUXING_CLOUD_SYNC_BUCKET_PHASE='0'`（实测 `PHASE_ENV=0`，防继承 User 级桶相位造成成批假失败）→ **单独** msbuild `test\TestFluxingCloud\TestFluxingCloud.vcxproj`（显式 `/p:SolutionDir=F:\soft\00selfmade\rime_claude\`，因 `weasel.sln` 不含该工程 ⇒ 漏带会跑旧 exe 假绿）→ `MSBUILD_EXIT=0` → 再跑 `reports\fluxing-br-1g\gate-p0-run.ps1` → `GATE_EXIT=0` / `EXE_EXIT=0`。**假绿排除三项**：① exe mtime `2026-11-27T14:33:16` 晚于三份源文件最新 mtime `2026-11-27T14:32:45`（`EXE_NEWER_THAN_ALL_SRC=True`）；② **exe 内容**探针命中 `35fbdfa` 新增 `TestBucketPullRetry` 的中文断言文案（UTF-8 搜 `退避` 与 `第 1 次重试前等 1 s` 均命中）⇒ exe 确实含新用例，**不是旧 exe 静默复用**；③ `git status --porcelain --untracked-files=no -- WeaselServer/Cloud test/TestFluxingCloud` ⇒ `TRACKED_DIRTY_LINES=0`（磁盘源码 == HEAD 源码 == 生成 exe 的源码）。exe 指纹：size `1,089,536` / sha256 `7FCC633CFC7BF875BC3D23E3E11103237AA569217B0E8622249D3B9377C3A44D`。`PASS` 1014 → **1047**（+33）与 `35fbdfa` 自报「基线 1014，+33」逐字吻合。
+
+**判据③ 的逐条比对（本轮与上一轮确认环的差别）。** 上一轮确认环（`docs\relay\stage-1-confirm-20261127.md` §4）该面 `LOG_LINES=0` ⇒ 走「零改动」分支；本轮结论面有 **1 个提交**（`35fbdfa WeaselServer: bucket pull 同页有限重试修缺陷①-1 并升版 1.3.14`，改 `CloudSyncService.cpp` +68 / `CloudSyncService.h` +65 / `TestFluxingCloud.cpp` +235）⇒ 按 `plan-relay.md` §2 阶段 1 第 3 条改走「**逐条比对后不推翻**」分支：① 规则 1 v2 闸门四标识符（`BucketRemoteViewIncomplete` / `BucketHasUnprovenEntry` / `inventory_complete` / `unproven_keys`）**零命中**（`RULE1_FUNCTIONS_TOUCHED=0`）⇒ §9.4 裁定不倒；② 桶推 / 条目 HLC / 语义指纹路径（`PushChangedBuckets` / `HlcTick` / `HlcObserve` / `s2:` / `Semantic` / `sidecar`）**零命中**（`PUSH_HLC_SEMANTIC_TOUCHED=0`）⇒ §9.2 A-0 事实结论不倒；③ F3 诊断行：生产头 `CloudSyncService.h:689` `std::string line = "bucket pull page=" + ...` ⇒ **前缀逐字保留**（`:750` `bucket push page=` / `:669` `bucket phase=` / `:856` `bucket quota held_unproven=` 同）⇒ 探针 v4 前缀正则不破，4xx 早退行与旧日志逐字一致；④ §9.3 B 定性（926 → 1）与 §9.6 判据④ 状态（已由 `## AP` 改判 PASS）**不涉及**本次改动面。⇒ `35fbdfa` 是 `plan-relay.md` §5 D-4 裁定的「接力阶段 2 前半段：缺陷 ①-1 无重试」实现，方向与阶段 1 裁定一致（只改**传输层重试次数**，不改 HLC 分配 / 语义指纹口径 / 规则 1 闸门）⇒ **不推翻任何结论**。**判据性质说明**：本判据是「逐条比对后不推翻」，**不是**对阶段 1 结论正确性的独立复验；阶段 1 的原始取证窗口（2026-11-27 上午）不因本环重取。
+
+**本环明确未做 / 未验证。** 未跑真机四判据（属阶段 2，且判据④ 已由 `## AP` 判 PASS）；未出包、未装机、未升版（版本仍 `1.3.14`）；未改任何产品代码或测试代码；未读写生产 D1 / R2 / Cloudflare；未动 `RimeUserDir` / `InstallDir`；未杀 / 未重启 `WeaselServer`；`CLANGFORMAT_WHOLEFILE_DRIFT=3` 未处理。未验证项：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 仍待跑（生产残留 = 探针账号 + `sync_items` 20,000 行 + R2 1 个 32 B 对象）；侧车 `phase` 写回 `0` 仍待**自然**启动后回读（禁杀进程）。盘上登记未处理：未跟踪文件 `True`（263 B / `2026-11-27 13:05:35`）、`docs\relay\patch-relay0*.json`、`docs\relay\archive\`（上一链遗留，**不在本环写集**，未动）。
+
+**本环改动面（纯文档 + 台账）。** `docs\relay\stage-1-confirm-20261129.md`（新建，11,575 B：§0 结论 / §1 状态机与锁 / §2 判据① / §3 判据② + 防假绿三核验 / §4 判据③ 七行逐条比对表 / §5 判据性质说明 / §6 未做未验证 / §7 阶段 2 前置 / §8 证据路径）+ 本节 `## AQ`（追加，未改既有字节）+ `docs\archive\prompts\prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md`（就地改写）+ 台账经**写闸门** `docs\relay\relay-ledger.ps1` 两批提交（第一批 `append_stage` id=1 + `notes_append` ×4 + `ledger_docs_append`，`before=B7B5BE8F…` → `after=70FDEE32…`；第二批 `stage_done=1` + `bump_current_stage` + `sessions_append` + `notes_append`）。**产品代码、测试代码、版本号、门禁阈值、安装包全部未动。**
+
+**红线全部不变（逐字继承 `## AP` / `## AO`）。** `AC-09` 仍 **FAIL 不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；**桶阶段 3（切读）/ 4（退役）仍禁**（规则 1 盲区未修：当前 `inventory_complete` 只看「拉到底了」，`unproven_keys` 不收「远端桶读不出来」的键）；生产 D1 / R2 / Cloudflare 只读；不动用户词典数据（D10）；`WeaselServer` 绝不杀不重启；凭据值绝不进日志 / 输出 / 提交物。
+
+**证据路径（`reports/**` 不入库）。** `reports\fluxing-br-1g\stage1-confirm-msbuild-20261129.log`（单独 msbuild，`MSBUILD_EXIT=0`）+ `reports\fluxing-br-1g\stage1-confirm-gate-20261129.log`（门禁四行原文，703 B）。可复现命令：`git merge-base --is-ancestor 1d86d8c HEAD`、`git log --oneline 1d86d8c..HEAD -- WeaselServer/Cloud test/TestFluxingCloud`、`git status --porcelain --untracked-files=no -- WeaselServer/Cloud test/TestFluxingCloud`、`git show 35fbdfa -- WeaselServer/Cloud/CloudSyncService.cpp WeaselServer/Cloud/CloudSyncService.h`。
