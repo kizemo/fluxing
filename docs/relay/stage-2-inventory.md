@@ -546,3 +546,11 @@ older_attrib  rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 3. **分类器输出目录由 `-OutDirName` 相对 `$tmpDir`（= `tmp`）拼接** ⇒ 传 `relay03\<name>` 才落 `tmp\relay03\<name>`；自己 Join `$tmpDir` 会拼出 `tmp\relay03\relay03\…` 误报 MISSING ⇒ **以分类器日志的 `summary_file=` 行为准**。
 4. **分类器硬写 `tmp\relay03\r2-rows.json`（行 302）** ⇒ 换桶快照只能换 `-R2BlobDir`；本轮两次抓取逐字节相同 ⇒ 等价，不构成证据缺口。
 5. **侧车整行 diff 会报出上千行假变更** ⇒ 必须按**键**（`row\t<item_key>`）做逐键差分：整行 diff 曾误得「1,040 行变更」，键级差分实为 **16 条**。
+
+### 15.10 收尾阶段工具坑补记（2026-11-29 10:24–10:32 实测，下一环开工前须知）
+
+- **`docs\relay.json` 被 `.gitignore:206` 忽略** ⇒ 台账是**本机状态**、**只落盘不入库**；`git add docs\relay.json` 会以 exit 1 失败（`ignored by one of your .gitignore files`）。台账只经 `docs\relay\relay-ledger.ps1` 闸门改写，**入库清单里没有它**（阶段 2 的两个 commit 只含文档路径）。
+- **Windows 下 `Start-Process git -ArgumentList @('commit','-m','<含空格标题>')` 会把标题按空格拆成多个 pathspec** ⇒ 提交标题一律走 **`git commit -F <消息文件>`**（消息文件写在 `tmp\`，ASCII + LF）。
+- **MCode 的 bash 工具在本机是 PowerShell**（`cd /f/...` 被解析成 `F:\f\...`）⇒ 一律 `pwsh -NoProfile -ExecutionPolicy Bypass -File <脚本>`；**`… | Select-Object -Last N` 会缓冲全部输出直到进程结束** ⇒ 长脚本应把进度**逐行写进日志文件**再单独读（实测样本 `tmp\relay03\finalize2.log` / `finalize3.log`）。
+- **`git status` / `git add` 可能被并发会话的 index 锁阻塞** ⇒ 读类 git 命令加 `GIT_OPTIONAL_LOCKS=0`，写类命令用 `Start-Process` + `Wait-Process -Timeout` 兜底，**不得无界等待**（本轮有一次脚本因无限等待被停掉）。
+- 闸门提交顺序（两段式）在下一环照旧：**先 `append_stage`（id=3）再 `stage_done=3`**；`stage_done` 同一 patch 里带 `stage_fields.session_id` 时，闸门会按规则 5 自动把该会话登记进 `sessions[]`。
