@@ -214,13 +214,66 @@ std::vector<std::wstring> SnapshotCandidates(const std::string& dict) {
   return out;
 }
 
-std::wstring FindSnapshotFile(const std::string& dict) {
-  const std::vector<std::wstring> candidates = SnapshotCandidates(dict);
-  for (size_t i = 0; i < candidates.size(); ++i) {
-    if (GetFileAttributesW(candidates[i].c_str()) != INVALID_FILE_ATTRIBUTES)
-      return candidates[i];
+// ★ 阶段 3（ADR 0082）：快照文件的探测值（Windows 侧采集）。
+struct SnapshotProbe {
+  bool existed = false;
+  unsigned long long size = 0;
+  unsigned long long write_ticks = 0;
+};
+
+bool ProbeSnapshotFile(const std::wstring& path, SnapshotProbe* out) {
+  if (out == nullptr)
+    return false;
+  out->existed = false;
+  out->size = 0;
+  out->write_ticks = 0;
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  ZeroMemory(&data, sizeof(data));
+  if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data) == 0)
+    return false;
+  out->existed = true;
+  out->size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) |
+              static_cast<unsigned long long>(data.nFileSizeLow);
+  out->write_ticks =
+      (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime)
+       << 32) |
+      static_cast<unsigned long long>(data.ftLastWriteTime.dwLowDateTime);
+  return true;
+}
+
+// ★ 阶段 3：挑选「本轮 backup 真的改写了」的快照候选。
+//   旧口径（FindSnapshotFile）= **候选存在即用** ⇒ 可能读到上一轮的陈旧
+//   快照（假空 / 陈旧导出）。新口径 = 必须本轮被改写（新建 / 大小变化 /
+//   最后写入时间变新）；多个候选都被改写时优先取属于当前 uid 目录的那个。
+//   返回候选下标；没有合格候选 ⇒ -1（调用方必须判失败，**不得**回退到
+//   旧候选继续导出陈旧内容）。
+int FindFreshenedSnapshotIndex(const std::vector<std::wstring>& candidates,
+                               const std::vector<SnapshotProbe>& before) {
+  const std::string uid = RimeUserId();
+  int first_fresh = -1;
+  int first_owned = -1;
+  for (size_t i = 0; i < candidates.size() && i < before.size(); ++i) {
+    SnapshotProbe after;
+    ProbeSnapshotFile(candidates[i], &after);
+    UserDictSnapshotProbe b;
+    b.existed = before[i].existed;
+    b.size = before[i].size;
+    b.write_ticks = before[i].write_ticks;
+    UserDictSnapshotProbe a;
+    a.existed = after.existed;
+    a.size = after.size;
+    a.write_ticks = after.write_ticks;
+    if (!IsUserDictSnapshotFreshened(b, a))
+      continue;
+    if (first_fresh < 0)
+      first_fresh = static_cast<int>(i);
+    if (first_owned < 0 &&
+        IsUserDictSnapshotOwnedByUserId(WideToUtf8(candidates[i]), uid))
+      first_owned = static_cast<int>(i);
   }
-  return std::wstring();
+  if (first_owned >= 0)
+    return first_owned;
+  return first_fresh;
 }
 
 // rime 生命周期锁（进程内唯一）：云同步轮之间、以及云同步轮与部署器维护之间
@@ -363,23 +416,40 @@ class RimeUserDictBackend : public IUserDictBackend {
 
     // 逐词典收集备份文本（「空内容」的判定统一放在过滤器里 · 单一真相源）。
     std::vector<std::string> backups;
+    std::size_t stale_skipped = 0;
     for (size_t i = 0; i < dicts.size(); ++i) {
+      // ★ 阶段 3：备份**之前**先探测候选快照 ⇒ 事后可判定本轮是否改写了它。
+      const std::vector<std::wstring> candidates = SnapshotCandidates(dicts[i]);
+      std::vector<SnapshotProbe> before;
+      before.reserve(candidates.size());
+      for (size_t c = 0; c < candidates.size(); ++c) {
+        SnapshotProbe probe;
+        ProbeSnapshotFile(candidates[c], &probe);
+        before.push_back(probe);
+      }
       // 备份失败的词典（不存在 / 锁不住）直接跳过，不算整体失败。
       const bool backup_ok = SafeBackupUserDict(levers, dicts[i].c_str());
       if (!backup_ok)
         continue;
-      const std::wstring path = FindSnapshotFile(dicts[i]);
-      if (path.empty())
+      // ★ 阶段 3：只接受「本轮真的被改写」的快照 —— 陈旧快照一律不导出
+      //   （旧口径 = 候选存在即用 ⇒ 假空 / 陈旧导出）。
+      const int picked = FindFreshenedSnapshotIndex(candidates, before);
+      if (picked < 0) {
+        ++stale_skipped;
         continue;
+      }
       std::string text;
-      if (!ReadFileText(path, &text))
+      if (!ReadFileText(candidates[picked], &text))
         continue;
       backups.push_back(text);
     }
 
     // ★ ADR 0078 D2：**空内容不算导出成功**（空文件 / 只有元信息行）。
-    //   旧口径在这里无条件 ++exported ⇒ 空快照会被当成正常内容 ⇒ 另一台设备
-    //   还原它就可能把本地的用户词典清空。判据与还原侧同一份口径（R7）。
+    //   旧口径在这里无条件 ++exported ⇒ 空快照会被当成正常内容上传到云端。
+    //   ★ 语义订正（2026-11-29 取证）：还原侧是 UserDbMerger **合并**
+    //   （librime/src/rime/lever/user_dict_manager.cc:73-105）⇒ 空快照
+    //   **不会**清空本机词典；危害是「空 / 陈旧内容污染云端」。
+    //   判据与还原侧同一份口径（R7）。
     std::vector<std::string> kept;
     std::size_t skipped_empty = 0;
     FilterUserDictTextsByContent(backups, &kept, &skipped_empty);
@@ -394,6 +464,9 @@ class RimeUserDictBackend : public IUserDictBackend {
     // 在无调试器机器上抓不到）。**只落计数，绝不落词条明文。**
     diag::AppendLine("cloudsync", "userdict export_empty_skipped=" +
                                       std::to_string(skipped_empty));
+    // ★ 阶段 3：陈旧快照被丢弃的计数（本轮 backup 没改写任何候选）。
+    diag::AppendLine("cloudsync", "userdict snapshot_stale_skipped=" +
+                                      std::to_string(stale_skipped));
 
     if (exported == 0) {
       if (err)

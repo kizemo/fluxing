@@ -6602,6 +6602,94 @@ struct P0Backend : public fc::IUserDictBackend {
   std::string imported_text;  // 最近一次回写本地库的快照文本
 };
 
+// ★ 阶段 3（ADR 0082）：快照「新鲜度 / 归属」护栏 + ADR 0078 D2/D3
+// 护栏合流用例。
+//
+// 鉴别力（本地实验，已实测）：
+// 短路仅存在于本地实验，**不入提交**。
+void TestUserDictSnapshotFreshnessGuards() {
+  std::printf("[P0-S3] 阶段 3：快照新鲜度 / 归属护栏 + ADR 0078 护栏合流\n");
+
+  // 构造探针：before = 备份前，after = 备份后。
+  fc::UserDictSnapshotProbe before;
+  before.existed = true;
+  before.size = 100;
+  before.write_ticks = 1000;
+  fc::UserDictSnapshotProbe after;
+  after.existed = true;
+  after.size = 120;
+  after.write_ticks = 2000;
+
+  // ① 好样本：本轮被改写（大小变化）⇒ 判新鲜。
+  Check(fc::IsUserDictSnapshotFreshened(before, after),
+        "P0-S3 ①：本轮被改写（大小变化）⇒ 判新鲜");
+  fc::UserDictSnapshotProbe created;
+  created.existed = true;
+  created.size = 5;
+  created.write_ticks = 3000;
+  fc::UserDictSnapshotProbe missing;
+  missing.existed = false;
+  Check(fc::IsUserDictSnapshotFreshened(missing, created),
+        "P0-S3 ①：备份前不存在、备份后存在 ⇒ 判新鲜（本轮新建）");
+
+  // ② 坏样本：文件与备份前逐字一致 ⇒ 陈旧 ⇒ 不许导出。
+  fc::UserDictSnapshotProbe same = before;
+  Check(!fc::IsUserDictSnapshotFreshened(before, same),
+        "P0-S3 ②：与备份前完全一致 ⇒ 判陈旧（不得导出）");
+
+  // ③ 坏样本：备份后文件消失 ⇒ 不可用。
+  fc::UserDictSnapshotProbe gone;
+  gone.existed = false;
+  gone.size = 0;
+  gone.write_ticks = 0;
+  Check(!fc::IsUserDictSnapshotFreshened(before, gone),
+        "P0-S3 ③：备份后文件不存在 ⇒ 判不可用");
+
+  // ④ 归属：路径带 sync\<uid>\ ⇒ 本机用户；不带 uid ⇒ 不是本机用户目录。
+  Check(fc::IsUserDictSnapshotOwnedByUserId(
+            "D:\\rime\\sync\\uid-1234\\rime_ice.userdb.txt", "uid-1234"),
+        "P0-S3 ④：路径含 sync\\<uid>\\ ⇒ 判归属本机用户");
+  Check(!fc::IsUserDictSnapshotOwnedByUserId(
+            "D:\\rime\\sync\\rime_ice.userdb.txt", "uid-1234"),
+        "P0-S3 ④：路径不含 uid 段 ⇒ 判非本机用户目录");
+  Check(!fc::IsUserDictSnapshotOwnedByUserId(
+            "D:\\rime\\sync\\uid-1234\\rime_ice.userdb.txt", ""),
+        "P0-S3 ④：uid 为空 ⇒ 一律判非本机用户目录");
+
+  // ⑤ 导出侧合流：陈旧快照即便内容非空 ⇒ 也不判成功（ADR 0082）。
+  const std::string empty_text =
+      "# Rime user dictionary\n#@/db_name\tuserdb\n#@/tick\t1\n";
+  const std::string good_text = "#@/db_name\tuserdb\ncode0\t甲\tc=0 d=0 t=1\n";
+  Check(!fc::IsUserDictExportAcceptable(before, same, good_text),
+        "P0-S3 ⑤：陈旧快照即便内容非空 ⇒ 导出侧不判成功");
+  Check(fc::IsUserDictExportAcceptable(before, after, good_text),
+        "P0-S3 ⑤：本轮新写 + 内容非空 ⇒ 导出侧判成功");
+  Check(!fc::IsUserDictExportAcceptable(before, after, empty_text),
+        "P0-S3 ⑤：本轮新写但内容为空 ⇒ 导出侧不判成功（ADR 0078 D2）");
+
+  // ⑥ 还原侧（ADR 0078 D3）：空段必须被拒、正常段必须保留。
+  std::vector<std::string> sections;
+  std::vector<std::string> kept;
+  std::size_t skipped = 0;
+  sections.push_back(empty_text);
+  sections.push_back(good_text);
+  const bool filter_ok =
+      fc::FilterUserDictTextsByContent(sections, &kept, &skipped);
+  Check(filter_ok && kept.size() == 1 && skipped == 1 &&
+            fc::CountUserDictDataRows(kept[0]) == 1,
+        "P0-S3 ⑥：还原侧空段被拒、正常段保留（ADR 0078 D3）");
+
+  // ⑦ 导出侧（ADR 0078 D2）：空备份必须被丢、正常备份必须保留。
+  std::vector<std::string> backups;
+  std::vector<std::string> kept2;
+  std::size_t skipped2 = 0;
+  backups.push_back(empty_text);
+  backups.push_back(good_text);
+  fc::FilterUserDictTextsByContent(backups, &kept2, &skipped2);
+  Check(kept2.size() == 1 && skipped2 == 1 &&
+            fc::CountUserDictDataRows(kept2[0]) == 1,
+        "P0-S3 ⑦：导出侧空备份被丢、正常备份保留（ADR 0078 D2）");
+}
 void TestUserDictIntegrityGuards() {
   std::printf("[P0] ADR 0078 用户词典完整性：假空导出 / 空快照还原护栏\n");
   std::string err;
@@ -6883,6 +6971,7 @@ int main() {
 
   // 批次 P0 · ADR 0078：用户词典完整性（假空导出 / 空快照还原护栏）。
   TestUserDictIntegrityGuards();
+  TestUserDictSnapshotFreshnessGuards();
 
   // 批次 AK：真实 WinHTTP 传输层的回环回归（自建本地 HTTP 服务端）。
   // 修复前 transport_ok 从未被置 true ⇒ 本组用例必然失败。

@@ -88,6 +88,7 @@ Do not dump all ADRs into every prompt.
 | 0077 | 0077. 云同步存储架构改桶级索引：D1 从「逐条索引」降为「设备 × 桶」双维索引，词条包落 R2，写入量与词条数解耦（批次 BR-①f） | `docs/adr/0077-bucket-level-sync-storage-architecture.md` | Proposed |
 | 0080 | 0080. U1 对象写入补偿语义：版本化 key、提交后删旧对象、孤儿兜底 GC | `docs/adr/0080-u1-object-write-compensation-versioned-key-and-orphan-gc.md` | Accepted |
 | 0081 | 0081. 云同步判据④替代口径与 BR-①g 规则 1 v2（桶空间真实库存证据）+ F3 桶端点 HTTP 状态诊断行（**草案**，未生效） | `docs/adr/0081-cloud-sync-criterion-four-substitute-and-bucket-rule-one-v2-draft.md` | Draft |
+| 0082 | 0082. 用户词典快照的「新鲜度 + 归属」护栏：导出侧只认**本轮被改写**且归属当前 uid 的快照，杜绝「上一轮陈旧快照冒充本轮导出」（阶段 3 P0 假空修复） | `docs/adr/0082-userdict-snapshot-freshness-and-ownership-guards.md` | Accepted |
 
 - Numbers `0002`-`0006` are **unused**: no ADR file has ever carried
   those numbers (`git log --diff-filter=D -- docs/adr/` returns nothing, and

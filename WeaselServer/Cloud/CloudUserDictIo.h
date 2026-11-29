@@ -148,6 +148,42 @@ bool ParseUserDictSnapshots(const std::string& text,
 //   · 还原侧：某一段 0 数据行 ⇒ 拒绝把这一段送进 rime 的 restore。
 std::size_t CountUserDictDataRows(const std::string& text);
 
+// ---------------------------------------------------------------------------
+// ★ 阶段 3（ADR 0082）：用户词典快照的「新鲜度 + 归属」判定（纯逻辑 · 可单测）
+//
+// 背景（docs/relay/stage-3-p0-fakeempty.md）：
+//   导出侧原本用「候选路径存在即用」挑快照文件 ⇒ 可能读到**上一轮**的陈旧
+//   快照（假空 / 陈旧导出）⇒ 云端被旧内容覆盖、出现写放大。
+//   本组函数把「本轮 backup 是否真的改写了该快照」与「该快照是否属于当前
+//   用户目录」变成**纯函数**判定（不依赖 Windows API）⇒ 可在
+//   test/TestFluxingCloud 内做单测（好样本 / 坏样本各跑一次）。
+// ---------------------------------------------------------------------------
+
+// 快照文件的探测值（由调用方采集；本组纯函数只看这三个字段）。
+struct UserDictSnapshotProbe {
+  bool existed = false;                // 采集时刻文件是否存在
+  unsigned long long size = 0;         // 文件字节数
+  unsigned long long write_ticks = 0;  // 最后写入时间（100 ns 单位）
+};
+
+// 判定「本轮 backup 是否真的改写了该快照文件」。
+// 口径：不存在→存在（新建）/ 大小变化 / 最后写入时间变新 ⇒ 改写了；
+// 三者全同 ⇒ 陈旧（backup 没落到这个文件上）⇒ 不许拿它导出。
+bool IsUserDictSnapshotFreshened(const UserDictSnapshotProbe& before,
+                                 const UserDictSnapshotProbe& after);
+
+// 判定快照路径是否属于「当前用户 uid 的 sync 目录」（<...>\sync\<uid>\ 之下）。
+// 用途：多个候选都被本轮改写时，优先取属于本机用户目录的那个。
+bool IsUserDictSnapshotOwnedByUserId(const std::string& path_utf8,
+                                     const std::string& user_id);
+
+// 导出侧总判定（ADR 0078 D2 与阶段 3 新鲜度护栏的合流）：
+//   本轮被改写 **且** 备份文本至少含一条数据行 ⇒ 才算导出成功。
+// 任一不满足 ⇒ 导出侧必须判失败（不得把陈旧 / 空内容当成成功）。
+bool IsUserDictExportAcceptable(const UserDictSnapshotProbe& before,
+                                const UserDictSnapshotProbe& after,
+                                const std::string& backup_text);
+
 // ★ ADR 0078 D2/D3：把「若干段文本」过滤成「至少含一条数据行的段」。
 //
 // 导出侧（逐词典的备份文本）与还原侧（逐词典的快照段）**共用这一份口径**

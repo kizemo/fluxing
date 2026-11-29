@@ -159,6 +159,48 @@ bool FilterUserDictTextsByContent(const std::vector<std::string>& texts,
   return !out->empty();
 }
 
+// ★ 阶段 3（ADR 0082）：快照新鲜度判定（纯逻辑 · 与 Windows API 解耦）。
+//   口径与 CloudRimeUserDictBackend 的采集侧严格配对：
+//   备份前记一次（before）⇒ 备份后再记一次（after）⇒ 只认「被改写」。
+bool IsUserDictSnapshotFreshened(const UserDictSnapshotProbe& before,
+                                 const UserDictSnapshotProbe& after) {
+  if (!after.existed)
+    return false;  // backup 之后文件不见了 ⇒ 不可用
+  if (!before.existed)
+    return true;  // 本轮新建 ⇒ 一定是本轮产物
+  if (after.size != before.size)
+    return true;                                  // 大小变化 ⇒ 被重写
+  return after.write_ticks > before.write_ticks;  // 最后写入时间变新
+}
+
+// ★ 阶段 3：快照归属判定（路径须落在 <...>\sync\<uid>\ 之下）。
+//   librime 的 Deployer::user_data_sync_dir() = sync_dir / user_id
+//   （librime/src/rime/deployer.cc:149-151）⇒ 本机用户的快照一定带 uid 段；
+//   不带 uid 段的路径是「共享 / 旧安装」落点 ⇒ 不采信。
+bool IsUserDictSnapshotOwnedByUserId(const std::string& path_utf8,
+                                     const std::string& user_id) {
+  if (user_id.empty())
+    return false;
+  std::string path = path_utf8;
+  for (std::size_t i = 0; i < path.size(); ++i) {
+    if (path[i] == '\\')
+      path[i] = '/';
+  }
+  const std::string needle = "sync/" + user_id + "/";
+  return path.find(needle) != std::string::npos;
+}
+
+// ★ 阶段 3：导出侧总判定（新鲜度 ∧ 非空内容）。
+//   ★ 语义订正（2026-11-29 取证）：还原侧是 UserDbMerger **合并**
+//     （librime/src/rime/lever/user_dict_manager.cc:73-105）⇒ 空快照**不会**
+//     清空本机词典；真正的危害是「陈旧 / 空内容被当成有效内容上传到云端」。
+bool IsUserDictExportAcceptable(const UserDictSnapshotProbe& before,
+                                const UserDictSnapshotProbe& after,
+                                const std::string& backup_text) {
+  if (!IsUserDictSnapshotFreshened(before, after))
+    return false;
+  return CountUserDictDataRows(backup_text) > 0;
+}
 bool BuildUserDictSnapshots(const std::vector<CloudDictEntry>& rows,
                             std::string* out,
                             std::string* err) {
