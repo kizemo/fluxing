@@ -5384,3 +5384,86 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 4. **该分类器硬写 `tmp\relay03\r2-rows.json`（行 302）** ⇒ 想换桶快照只能换 `-R2BlobDir`；本轮两次抓取的桶快照**逐字节相同** ⇒ 等价，不构成证据缺口。
 5. **`Import-Csv -Delimiter "`t"` 读 `gap-classified.tsv` 时表头分隔符要显式给**；`legacy_hlc` 列在 `gap-classified.tsv` 里承载的是**桶侧** HLC（列名易误读为 legacy 表）。
 6. **侧车行末无换行 / 格式差异会让整文件 diff 报出上千行假变更** ⇒ 必须按**键**（`row\t<item_key>`）做逐键差分，再统计「值变了多少条」；本环按整行 diff 曾误得「1,040 行变更」，键级差分实为 **16 条**。
+
+## AS（2026-11-29 11:46 · 第 3 代链 `relay-03of06` 阶段 3「P0 假空修复环」：机制定性 + ADR 0082 快照新鲜度/归属护栏 + 12 条新用例 + 短路鉴别力实验 + 门禁判绿 · **已入库推送 `ea00cbe`**）
+
+### AS.1 背景与目标
+
+- **上一环** = `## AR`（2026-11-29 10:5x）第 3 代链 `relay-02of06` 阶段 2「判据④ 零改动复核环」收口：判据④ 的 PASS **在当前时点不再成立**（`bucket_older=10`，按 §1.3 条款 3 不可归因 ⇒ **判红**）；本环接续为 **阶段 3 = P0 假空修复环**。
+- **阶段 3 四件目标**（`docs/plan-relay.md` §2）：① 机制定性（只读）② 失败复现用例（必须先能红 + 短路鉴别力）③ 修复（禁提阈值 / 吞异常 / 跳断言 / 放宽比较 / 只加日志）④ 门禁 + 出包装机 + 真机取证。
+- **另需回答阶段 2 移交的问题**：那 10 条本地前进是「真实内容变更」还是「假空 / 快照链路副作用导致的重锚或重分配」。
+
+### AS.2 机制定性（第 ① 步 · 全文 `docs/relay/stage-3-p0-fakeempty.md`）
+
+1. **口径订正（推翻旧口径）**：`matched=67` = **远端语义一致条目数**（`WeaselServer/Cloud/CloudSyncService.cpp:1419-1431`：`matched` 只在「远端存在且 `SemanticFingerprint` 相等」时 ++），**不是**本地词典条数；`deferred` 计入 `local_entries` ⇒ `local_entries.size() ≥ 67 + 1,310 = 1,377`。
+   ⇒ **67 vs 92,353 = 口径混用 + 远端库存未证实，不是本地读空**（本地快照 data 行 94,605 / 侧车 `row` 94,589 / `brow` 1,024 / 云端 `sync_buckets` 1,000 行 92,353 条 / `sync_items` 40,069 行）。
+2. **四道空内容护栏现码闭合**：D2 导出侧 + D3 还原侧（`WeaselServer/Cloud/CloudRimeUserDictBackend.cpp`）+ D4 `CloudSyncService.cpp:1526-1545` + D5 `:1205-1212`；判据单一真相源 = `CloudUserDictIo.cpp` 的 `CountUserDictDataRows` / `FilterUserDictTextsByContent`。
+3. **还原语义订正（覆盖旧表述）**：librime `lever/user_dict_manager.cc:73-105` `UserDictManager::Restore` = 临时 db + `UserDbMerger` ⇒ **合并**语义；`UserDbMerger::Put` = commits/dee 取大、tick = max_tick_ ⇒ **空快照不会清空本机词典**（旧「覆盖式还原会清空整库」**作废**）。
+4. **唯一未闭合的可达路径 = P3**：导出侧挑快照用「**候选存在即用**」（`SnapshotCandidates` + 旧 `FindSnapshotFile`）⇒ 本轮 `backup_user_dict` 失败 / 没落到候选文件、而旧快照仍在时，导出把**上一轮**内容当本轮结果（那轮为空 ⇒ 假空；非空 ⇒ 陈旧上云）。**归属同样未校验**（快照目录带 `<uid>` 段，本机 uid = `adbd9f3b-d5b9-4dfc-9929-85eac8509db6`）。
+5. **反例尝试记录 R1–R5**（阶段 3 文档 §2.3）：R1–R3 由短路实验坐实；**R4「本地确实被读空」未能复现**；**R5「空快照会清空本机词典」不成立**。
+
+### AS.3 修复落码（第 ③ 步 · ADR 0082）
+
+- **纯函数下沉**（`WeaselServer/Cloud/CloudUserDictIo.h:163-185`）：`UserDictSnapshotProbe` / `IsUserDictSnapshotFreshened` / `IsUserDictSnapshotOwnedByUserId` / `IsUserDictExportAcceptable`（与 Windows API 解耦 ⇒ 可单测）。
+- **导出侧双探测**（`CloudRimeUserDictBackend.cpp`）：备份前采集 → `SafeBackupUserDict` → 备份后采集 → `FindFreshenedSnapshotIndex`（L249）挑**本轮真被改写**者；多个时**优先取归属当前 uid 的那个**（L270）；**无合格候选 ⇒ 导出判失败** + 诊断行 `userdict snapshot_stale_skipped=<n>`（L468）；**不回退**旧候选。
+- **删除 `FindSnapshotFile`**（缺陷源头，唯一调用点同步改）。
+- **未做**：未提阈值 / 未吞异常 / 未跳过断言 / 未放宽比较 / 未用「只加日志」充数；**ADR 0078 的 D2/D3/D4/D5 一行未动**。
+- 改动量：`WeaselServer/Cloud/**` 3 文件 + `test/TestFluxingCloud/**` 1 文件 = **+251 / -11**。
+
+### AS.4 新用例与鉴别力（第 ② 步）
+
+- 新用例函数 `TestUserDictSnapshotFreshnessGuards()`（`test/TestFluxingCloud/TestFluxingCloud.cpp:6605`），断言 **12 条** `P0-S3 ①`–`⑦`（新建 / 大小变化 ⇒ 新鲜；before==after ⇒ 陈旧；备份后文件不存在 ⇒ 不可用；`sync\<uid>\` 归属判定；陈旧但内容非空 ⇒ 导出不判成功；本轮新写但内容为空 ⇒ D2 拒；还原侧空段被拒 D3；导出侧空备份被丢 D2）。
+- **短路鉴别力实验（本地，短路标记不入提交）**：`tmp\stage3-patch.ps1 -Mode short` 同短路 A（新鲜度恒真）+ B（ADR 0078 过滤器放行空段）→ 重编 → 跑门禁 ⇒ **`RESULT: PASS=1050 FAIL=9`、`VERDICT: FAILED`**；变红 = 新用例 ②③⑤⑥⑦ + **既有 ADR 0078 用例 4 条** ⇒ 证明 D2/D3 是活代码、不是死代码。
+- `-Mode unshort` 恢复后源码仍留 `SHORT-CIRCUIT-POINT-*` 标记行（`CloudUserDictIo.cpp` 4 行 / `TestFluxingCloud.cpp` 2 行）⇒ **已逐行删除，盘上回读 `MARKER_REMAIN=0`**；带标记副本留档 `tmp\relay03\CloudUserDictIo.marked.cpp`（不入库）供复现。
+
+### AS.5 门禁（盘上回读）
+
+| 判据 | 值 |
+|---|---|
+| 门禁 `RESULT` | **`PASS=1059 FAIL=0`**（基线 1047 ⇒ **+12**） |
+| 门禁 `VERDICT` | `ALL PASS` |
+| `UFFFD_COUNT` | `0` |
+| `CLANGFORMAT_HUNK_DRIFT` | `0` |
+| `CLANGFORMAT_WHOLEFILE_DRIFT` | `3`（HEAD 存量 · 不参与判绿；修复前为 5，格式化顺带收敛 2 个） |
+| 判绿下限 | `PASS ≥ 951` 且含新增用例 ✔ |
+
+- **防假绿三件套**：① exe 内容探针命中全部 12 条 `[PASS] P0-S3 …`；② exe mtime `2026-11-29T11:14:46` 晚于全部改动源文件；③ 结论面 `[FAIL]` 0 条。
+- **工程面**：门禁工程不在 `weasel.sln` 内 ⇒ **单独 msbuild** `test\TestFluxingCloud\TestFluxingCloud.vcxproj` 且显式带 `/p:SolutionDir=F:\soft\00selfmade\rime_claude\`，跑前设 `$env:FLUXING_CLOUD_SYNC_BUCKET_PHASE='0'`。
+- **入库推送**：commit `ea00cbe`；`HEAD == git ls-remote kizemo refs/heads/feat/100-cloud-sync == ea00cbe65a91119ee7fadf7da1cd6d3683f4920b`（硬判据成立）。
+
+### AS.6 出包装机 + 真机取证（盘上回读 · 2026-11-29 11:33–11:46 · 升版 1.3.15）
+
+**版本号四处同步（1.3.14 → 1.3.15）**：`version.txt` = `1.3.15`；`weasel.props`（patch=15 / `PRODUCT_VERSION`=`FILE_VERSION`=`1.3.15.0`）；`env.bat`（`FLUXING_VERSION` / `PRODUCT_VERSION` / `FILE_VERSION` / `VERSION_PATCH` 四处）；`CHANGELOG.md` 顶部字节级前插 `## [1.3.15]` ⇒ **`VERSION_CONSISTENCY=PASS`**；`CHANGELOG.md` bare-LF 数 7 → 7（换行风格未被破坏）；`env.bat` 内 `RELEASE_BUILD=1` 命中数 = 1。**`weasel.props` 与 `env.bat` 均未跟踪（gitignored）⇒ 不入库。**
+
+**构建**：`CFG_EXIT=0` / `BUILD_EXIT=0` / `XBUILD_EXIT=0`；安装包 `output\archives\fluxing-1.3.15-installer.exe` = **43150052 B** / sha256 `770D000104366E0C008BABD508CC7880DDBF0AE9CC5373278679C34E7A99FC8D` / mtime 2026-11-29T11:38:59。
+
+**静默装机**：`/S /D=D:\Program Files\fluxing`（`/D=` 末位无引号；**不清** `HKLM\Software\Fluxing\Weasel` / `HKCU\Software\Fluxing`）⇒ **`INSTALL_EXIT=0`，elapsed 322 s**（1.3.14 为 52 s；安装器自带 pre-install taskkill，**非本会话手杀**）。装机前 `pre_pid=NONE` / `pre_sha256=2E38EBB30207BE816BD50FCB2F95A5C189467DBE577D86BD99C24A42F6E432DA`（1.3.14，3111424 B）。
+
+**装机后（安装器自动拉起）**：`post_pid=620164`，`post_started=2026-11-29 11:44:34` ⇒ **本会话未手杀、未手重启 `WeaselServer`**；`post_exe_path=D:\Program`，**3117568 B**，mtime 2026-11-29 11:36:00，sha256 `3D29255C3AED32800F06B484B59BC79A3587A25DEC3A502163907497A353EA85`，`FileVersion=1.3.15.0` / `ProductVersion=1.3.15.1`。
+**三处 sha256 逐字全等**（构建 `build\windows\x86\release\WeaselServer\WeaselServer.exe` = 包内 `output\Win32\WeaselServer.exe` = 装机后）⇒ `SHA3_EQUAL=True`，同一份镜像。
+
+**侧车只读取数**：`D:\Program Files\fluxing\user1\fluxing\fluxing-cloud-sync.state` = **95618 行**（`row` = **94589**、`brow` = **1024**、`s2:` 出现 94589 次）、`seq=92036` / `bseq=4872` / **`phase=0`**（桶阶段 0 ⇒ 桶阶段 3/4 **未启用**，符合红线；User 级 `FLUXING_CLOUD_SYNC_BUCKET_PHASE` = `0`）、12284872 B / mtime 2026-11-29T11:33:39（装机未动侧车）。
+
+**真机取证边界（诚实登记）**：装机窗口内**未命中任何** `userdict snapshot_stale_skipped` / `bucket phase=` / `reconcile` / `[cloudsync]` 诊断行（候选日志逐文件扫描，文件数 32，四类命中数合计 = 0：0 / 0 / 0 / 0）⇒ **ADR 0082 新护栏在真机未被触发，不作「已在真机生效」的宣称**。装机 ≠ 同步轮：真机触发取证需后续阶段或用户在场轮次补证。
+
+**本轮零副作用**：生产 D1 / R2 / Cloudflare **只读**、**零生产写**；**未改** `cloud/fluxing-sync/**`（服务端一行未动）；**未写**用户词典数据；未做任何生产迁移。
+
+**过程记录**：`reports\fluxing-br-1g\stage3-bump-1.3.15.ps1`（升版）/ `stage3-build.1.3.15.cmd` + `stage3-build.1.3.15.log`（构建）/ `stage3-install.ps1` + `stage3-install.log`（装机）；`reports/**`、`tmp/**` 不入库。
+
+### AS.7 回答阶段 2 移交的问题（10 条红行）
+
+**= 真实内容变更；不是假空、不是快照链路副作用导致的重锚或重分配。**
+
+- 10 条红行归因全为 `RED_bucket_hlc_exceeds_cutoff`；`local_hlc` 全为 `1795831246978`（2026-11-28 10:00:46.978）、`bucket_hlc` 全为 `1795771282333`（2026-11-27 17:21:22.333），两侧 device 段均 `c7cc011f1b29de53`。
+- 当前侧车恰有 **10 行** `hlc_ms = 1795831246978`（文本键 `rime_ice\t{地,得,打折,知识地图,血糖,记得,谁,调,这,这几轮}`）⇒ 与红行一一对应。
+- 用 `SemanticFingerprint` 口径重算本地快照行指纹 vs 当前侧车 `s2:` ⇒ **10/10 MATCH** ⇒ 内容确实变了（若只是重锚，指纹应不变）。
+- 与 2026-11-27 副本 `tmp\relay03\sidecar-copy-good.state` 全量差分：`s2_changed=16 / hlc_changed=16 / both=16 / only_cur=0 / only_old=0` ⇒ 全库仅 16 条变更、无增无删。
+- ⇒ **判红归因维持、不改判**；但**不解除**阶段 6 闸门：判据④ 当前仍判红（`bucket_older=10`），是否随最新桶批次前移属**人工裁定**，链内环不得自行改裁定文本。
+
+### AS.8 未闭环 / 移交下一环
+
+- **AC-09 仍 FAIL，不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；**AC-212 / AC-215 判据② 仍未判定**；**AC-213 / AC-214 永久退役**。
+- **桶阶段 3/4 仍禁**（规则 1 盲区未修）：`FLUXING_CLOUD_SYNC_BUCKET_PHASE` = 3（切读）/ 4（退役）永不启用。**（桶阶段 3/4 ≠ 接力阶段 3。）**
+- **判据④ 当前判红**（`unmapped=0` ✔ / `bucket_older=10` ✘）⇒ 阶段 6 放行前必须重过该闸。
+- 生产 D1 / R2 / Cloudflare **只读**；本轮**零生产写**。
+- 本轮**未写用户词典数据**；未改 `cloud/fluxing-sync/**`；未动 `docs/relay.json`（只经闸门脚本改写）。

@@ -1,3 +1,10 @@
+## [1.3.15]
+### fix(WeaselServer): 用户词典快照新鲜度 + 归属护栏，消除陈旧快照被当本轮导出（BR-①g 阶段 3 · ADR 0082）
+- **根因**：导出侧挑快照用「候选存在即用」，**无新鲜度校验、无归属校验** ⇒ 上一轮陈旧快照可被当本轮导出（内容为空即「假空」，非空即陈旧上云）；快照目录带 `<uid>` 段但从不校验。
+- **修复**：判定纯函数下沉到 `CloudUserDictIo`（`UserDictSnapshotProbe` / `IsUserDictSnapshotFreshened` / `IsUserDictSnapshotOwnedByUserId` / `IsUserDictExportAcceptable`）；导出侧备份前后双探测 + `FindFreshenedSnapshotIndex` 挑本轮真被改写者，多个时优先取归属当前 uid 者；**无合格候选即导出判失败**，绝不回退旧候选；删除缺陷源头 `FindSnapshotFile`；新增诊断行 `userdict snapshot_stale_skipped=<n>`。
+- **未提阈值 / 未吞异常 / 未跳过断言 / 未放宽比较 / 未用「只加日志」充数**；ADR 0078 的 D2/D3/D4/D5 一行未动。
+- **门禁**：`TestFluxingCloud` **PASS=1059 FAIL=0**（基线 1047，+12：新增 `P0-S3 ①`–`⑦` 共 12 条断言）；U+FFFD=0；改动 hunk clang-format 零漂移。短路鉴别力实验：短路 A+B ⇒ **PASS=1050 FAIL=9 / VERDICT FAILED** ⇒ D2/D3 为活代码。
+- **未闭环**：`AC-09` 仍 **FAIL**（未出现 `AC09_VERDICT=PASS`）；`AC-212` / `AC-215` 判据② 未判定；桶阶段 3（切读）/ 4（退役）仍禁（规则 1 盲区未修）；判据④ 当前判红（`bucket_older=10`），是否随最新桶批次前移属人工裁定。
 ## [1.3.14]
 ### fix(WeaselServer): 桶端点拉取加同页有限重试，消除单次 5xx 整轮早退（BR-①g 阶段 2 · 缺陷 ①-1）
 - **缺陷**：`PullBucketsIntoRemote` 翻页循环无重试 —— 桶端点任一分页返回 5xx 即整轮 `kBucketPullFailed` 早退，桶推路径因此长期无法在真机取证（2026-11-27 11:48 轮实测 `page=9 http=503`）。
