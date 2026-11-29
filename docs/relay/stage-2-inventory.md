@@ -439,3 +439,110 @@ older_attrib  rows=6 residue=0 red=6 device_differs=0 cutoff_ms=1795565189774
 | `reports\fluxing-br-1g\stage2-judge4-verdict.md` | 判据④ 裁定书（条款 1 PASS / 条款 2 FAIL） |
 | `reports\fluxing-br-1g\stage2r2-judge4-hlc-compare-20261127.md` | R2 直读口径对照（`legacy_keys=40112 / bucket_keys=94589`） |
 | `reports\fluxing-br-1g\stage2d-progress.md` | 本环进度与中间数字 |
+
+
+## 15. 第 3 代链 `relay-02of06` 阶段 2 收口（2026-11-29 10:5x · 判据④ 零改动复核环 · 四判据 **3 PASS / 1 FAIL（当前时点）** · 零产品代码改动 / 零出包 / 零装机 / 生产零写入）
+
+### 15.1 本环定位与边界
+
+- **链**：第 3 代链（`docs\relay.json` = `status=running` / `current_stage=2` / `max_stages=6`）。阶段 1 = 确认环 **3/3 PASS**（本文件 `docs\relay\stage-1-confirm-20261129.md` + handoff `## AQ`）；本环 = 阶段 2 = **判据④ 零改动复核环**（台账 `stage_titles[1]` 明文「判据④ 已于 2026-11-29 用推送后快照重判 PASS，本环只做零改动复核，不写代码不出包不装机」）。
+- **复核对象** = handoff `## AP` 的四样本判绿结果：`live` 94,589 键 / `equal` 94,589 / `bucket_newer=0` / `bucket_older=0` / `unmapped=0`；口径唯一权威 = `docs\relay\stage-2-rulings-20261127.md` §1.2（判据 v2）与 §1.3（四准入；条款 3 = `bucket_hlc.ms <= 1795565189774` 方可归因，**任一超阈 ⇒ 不可归因 ⇒ 判红**）。
+- **边界**：零产品代码改动、零出包、零装机、生产 D1 / R2 / Cloudflare **只读**、不动用户词典数据、不杀 / 不重启 `WeaselServer`、桶阶段相位全程 0 / 1、**不改** `stage-2-rulings-20261127.md` 的裁定文本（§1.3 字面矛盾**已登记、本环不改**）、不修规则 1 盲区、不切读。
+
+### 15.2 复核方法（离线同快照同夹具 + 桶侧只读重抓）
+
+| # | 手段 | 形状 | 联网 / 写生产 |
+|---|---|---|---|
+| ① | 同快照同夹具**离线复跑**四样本 | `tmp\relay03\recheck-stage2-20261129.ps1` → 逐样本调 `tmp\relay03\classify-r2-reread.ps1`（D1 走 `tmp\judge4-chunk-*.json` 缓存 ⇒ 不发 D1 请求；桶侧读盘上 blob ⇒ 不发 HTTP） | **零网络 / 零生产写** |
+| ② | **桶侧只读重抓**（消除 AP 轮桶快照冻结在 11-27 的时间戳错位） | `tmp\relay03\fetch-r2-buckets-recheck-20261129.ps1` = D1 `SELECT id, r2_key, item_count, cipher_len FROM sync_buckets WHERE user_id=…` + R2 `object get fluxing-sync/<r2_key>` × 1,024（throttle=16） | 生产**只读** |
+| ③ | 侧车**键级**差分 | 真侧车 vs `tmp\relay03\sidecar-copy-good.state`（AP 轮副本）逐 `row` 键比对 | 只读 |
+| ④ | 诊断日志只读切片 | `%TEMP%\fluxing-profile-notify.log`（259 行 / mtime 2026-11-29 09:43:50） | 只读 |
+
+夹具不变式：三份样本复用**同一批**侧车副本与**同一批**桶 blob，只换 `live` 样本的侧车输入 ⇒ 差异只可能来自侧车本身。
+
+### 15.3 四道判据重判（v2 口径）
+
+| 判据 | v2 口径 | 实测 | 判定 |
+|---|---|---|---|
+| ① `bucket pull` 无客户端缺陷 | `4xx=0` 硬红；5xx 逐条登记，同一 page 连续两轮 5xx 才判红 | 沿用 §14.5（2026-11-27 15:56 轮：11 页全 2xx、`4xx=0`、零 5xx、`RETRY_SEEN=0`） | **PASS** |
+| ② 桶拉完整性 | 取批次内最近一个「全分页 2xx + 末页 `has_more=0`」的完整轮 | 沿用 §14.5（`1024 / 94589` 与生产逐字相等） | **PASS** |
+| ③ 桶推执行证明 | 同轮必须有 `bucket quota ` 行；`pushed + skipped >= 1`；`rows_pushed <= quota_rows` | 沿用 §14.5（16:02–16:06：`901 + 0 >= 1`、`rows_pushed=1802 <= quota_rows=2000`） | **PASS** |
+| ④ 桶侧不得旧于本地 | `unmapped=0` **且** `bucket_older=0`（经 §1.3 四准入；条款 3 = `bucket_hlc.ms <= 1795565189774`） | `unmapped=0` ✔；**`bucket_older=10`**，10 条全部 `RED_bucket_hlc_exceeds_cutoff`（`bucket_hlc.ms = 1795771282333 > cutoff`）⇒ 不可归因 | **FAIL（当前时点）** |
+
+**⇒ 阶段 2 四道判据 = 3 PASS / 1 FAIL（当前时点）。**
+
+### 15.4 判据④ 归因轮实测（本环 · 只读）
+
+```
+bucket_side=r2_direct rows=1024 buckets=1024 envelopes=94589 unique_keys=94589 item_count_mismatch=0 dup_keys=0
+bucket_pages=1024 buckets=1024 envelopes=94589 bucket_keys=94589 http_errors=0
+bucket_vs_sidecar  equal=94579 bucket_newer=0 bucket_older_or_other=10 unmapped=0
+older_attrib  rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
+=== GAP CLASSIFY END verdict=OK ===
+```
+
+- 10 条明细落盘 `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-newbucket-20261129.tsv`（1,666 B，表头 + 10 行）：`local_hlc` 统一 `1795831246978:<0..14>:c7cc011f1b29de53`、`bucket_hlc` 统一 `1795771282333:<1..15>:c7cc011f1b29de53`、归因列统一 **`RED_bucket_hlc_exceeds_cutoff`**、`device_differs=0`（同一设备 ⇒ 非多设备分叉）。
+- 墙钟换算：`1795831246978` = **2026-11-28 10:00:47**（本地）／`1795771282333` = **2026-11-27 17:21:22**（桶侧 max）／`1795565189774` = 2026-11-25 08:06:29（cutoff）。
+
+### 15.5 三样本鉴别力复现（与 AP 轮**逐字相等** ⇒ 探针无漂移）
+
+| 样本 | AP 轮（`## AP`） | 本环离线复跑 | 结论 |
+|---|---|---|---|
+| `good` | `equal=94573 / newer=16 / older=0 / unmapped=0` | **逐字相等** | ✓ |
+| `bad-newer` | `equal=94073 / newer=516 / older=0 / unmapped=0` | **逐字相等** | ✓ `516 = 16 + 500` 精确 |
+| `bad-older` | `equal=94073 / newer=16 / older=500 / unmapped=0` | **逐字相等** | ✓ `500` 精确、`0 + 500 = 500` |
+| `live` | `equal=94589 / newer=0 / older=0 / unmapped=0` | `equal=94579 / newer=0 / **older=10** / unmapped=0` | **唯一漂移点** |
+| 键集规模 | 恒 94,589 | 恒 **94,589** | ✓ |
+
+⇒ §1.2 鉴别力条款全部成立；`bucket_older` **不是恒零假绿**，探针能红能绿。
+
+### 15.6 时点对齐（排除「快照过期假红」）
+
+| 产物 | 大小 | mtime | sha256 |
+|---|---|---|---|
+| `tmp\relay03\bucket-hlc-map-reread.tsv`（AP 轮） | 9,711,136 B | 2026-11-27 20:03:03 | `0B3B1D34EF012513701A7D93969406A1D9DD78C7C229F15EA82010082AFD9928` |
+| `tmp\relay03\bucket-hlc-map-recheck-20261129.tsv`（本轮重抓） | 9,711,136 B | 2026-11-29 10:09:25 | **同上（逐字节相同）** |
+
+重抓自证：`rows=1024 / sum_item_count=94589`（10:03:16）→ R2 `object get` × 1,024 用时 366 s（10:09:22）→ `length_mismatch=0 of 1024` → `items=94589 / distinct_item_keys=94589 / dup_item_keys=0`（10:09:25）。
+
+**侧车键级差分**（真侧车 12,284,872 B / mtime **2026-11-29 09:19:38** / sha256 `6BC6E958…DDD6C` vs AP 轮副本 12,284,873 B / mtime 2026-11-27 12:05:38 / sha256 `9B63635A…9FED8`）：
+
+- 键集规模 live 94,589 = 副本 94,589（`only_live=0` / `only_good=0`）；逐字未变 94,573；**已变 16 条**：
+  - **10 条** `old=1795747588092 → new=1795831246978`（墙钟 **2026-11-28 10:00:47**）；
+  - **6 条** `old=1795751392344 → new=1795771282333`（墙钟 2026-11-27 17:21:22 = 桶侧 max ⇒ 与桶侧逐字相等 ⇒ 上一环那 6 条红已被重锚成 `equal`）。
+- live 侧车 HLC **> 桶侧 max** 的条数 = **10**（distinct `1795831246978`）⇒ **与分类器报出的 10 条 older 数量一致**（两条独立路径互证）。
+
+### 15.7 对 `## AP` 的定性 · 阶段 2 结论 · 红线
+
+- **AP 的 PASS 在其自身快照对内成立**（AP 的 `live` 样本当时 94,589 键全 `equal`，桶快照与当时侧车同批）⇒ **不是假绿、不是探针失灵**；但它**不是持久性质** —— 2026-11-28 10:00:47 本地侧车 10 条再前进后桶侧未同步 ⇒ **PASS 失效**。**本环不得写「判据④ PASS」。**
+- **成因三步已坐实**：① 云端桶自 2026-11-27 17:21:22 起逐字节未变（两次抓取同哈希）；② 本地侧车 10 条于 2026-11-28 10:00:47 再前进；③ 当前桶阶段 = 0（诊断日志 `bucket phase=0 pushed=0 skipped=0 pulled_buckets=0`）⇒ 桶推路径不执行、桶侧结构上不可能追平。**第四步「这次本地前进是真实内容变更还是假空 / 副作用导致的重锚」未取证** ⇒ 属阶段 3 机制定性范围，**不得**写成「云端真丢了 10 条」，也**不得**写成「无害残留」。
+- **阶段 2 产出完成**（复核 + 裁定落盘 + 证据清单 + 台账 `stage_done`），**但判据④ 当前未绿** ⇒ 该红项作为**未闭环项移交阶段 3**（台账 `notes[]` 留痕）；**阶段 6 放行前必须重过判据④ 的闸**，本节与 `## AP` 均**不得**作为切读依据。
+- **红线不变**：`AC-09` 仍 **FAIL 不得改记**；`AC-212` / `AC-215②` **未判定**；`AC-213` / `AC-214` **永久退役**；桶阶段 3 / 4 仍禁；规则 1 盲区未修 ⇒ **不得切读**；生产零写入；用户词典数据未动。
+
+### 15.8 证据清单（`reports/**` 与 `tmp/**` **不入库**）
+
+| 路径 | 内容 |
+|---|---|
+| `tmp\relay03\recheck-stage2-20261129.ps1`（3,232 B）+ `recheck-stage2-20261129.log` | 四样本离线复跑 runner 与全量转录（`EXITCODE=0`） |
+| `tmp\relay03\recheck-20261129-{live,good,badnewer,badolder}\gap-summary.txt` | 四份逐样本摘要 |
+| `tmp\relay03\fetch-r2-buckets-recheck-20261129.ps1`（5,244 B） | 桶侧只读重抓脚本 |
+| `tmp\relay03\r2-rows-recheck-20261129.json`（317,942 B） | 重抓 `sync_buckets` 行清单（1024 行） |
+| `tmp\relay03\r2objs-recheck-20261129\` | 重抓桶对象体 1,024 个 |
+| `tmp\relay03\bucket-hlc-map-recheck-20261129.tsv`（9,711,136 B） | 桶侧 HLC 映射（与 AP 轮逐字节相同） |
+| `tmp\relay03\classify-newbucket-run.log` | 分类器自述（`verdict=OK`） |
+| `tmp\relay03\recheck-20261129-live-newbucket\gap-summary.txt` + `gap-classified.tsv` | 对齐分类逐 key 输出（94,589 行） |
+| `tmp\relay03\analyze-recheck-20261129.ps1` + `.txt` | 侧车键级差分 + 诊断日志切片（可复现） |
+| `tmp\relay03\inspect-recheck-20261129.ps1` + `.txt` | 两次桶快照哈希对比 + 分类器入参形状 |
+| `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-newbucket-20261129.tsv`（1,666 B） | **10 条 older 逐条归因明细** |
+| `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-20261129.tsv` | 首次离线复跑（AP 轮桶快照）的 10 条明细 ⇒ 与上表一致 |
+| handoff 顶节 `## AR` | 本环结论全文（背景 / 进度 / 裁决 / 证据 / 坑） |
+
+**既有证据保留不动**：`reports\fluxing-br-1g\stage2-judge4-reread-verdict.md`（6,208 B，AP 轮判绿裁定书）、`judge4-v2-older-attrib-reread.tsv`（仅表头）、`stage2-judge4-verdict.md`（旧 FAIL 版）、`judge4-v2-older-attrib.tsv`（旧 6 条红）、`tmp\relay03\bucket-hlc-map-reread.tsv`、`tmp\relay03\r2objs-reread\`、`tmp\relay03\stage2-reread-run.log`。
+
+### 15.9 本环新增工具坑（照抄勿重踩）
+
+1. **`pwsh -NoProfile -Command "…"` 经 bash 传参会被吞**（报「ScriptBlock 只能指定为 Command 参数的值」）⇒ 一律写 `.ps1` 文件再 `pwsh -NoProfile -ExecutionPolicy Bypass -File`。
+2. **后台跑 `pwsh … | Select-Object -Last N` ⇒ exit 1 且无输出、无日志** ⇒ 要结果就**前台**跑并逐行 `Write-Output`。
+3. **分类器输出目录由 `-OutDirName` 相对 `$tmpDir`（= `tmp`）拼接** ⇒ 传 `relay03\<name>` 才落 `tmp\relay03\<name>`；自己 Join `$tmpDir` 会拼出 `tmp\relay03\relay03\…` 误报 MISSING ⇒ **以分类器日志的 `summary_file=` 行为准**。
+4. **分类器硬写 `tmp\relay03\r2-rows.json`（行 302）** ⇒ 换桶快照只能换 `-R2BlobDir`；本轮两次抓取逐字节相同 ⇒ 等价，不构成证据缺口。
+5. **侧车整行 diff 会报出上千行假变更** ⇒ 必须按**键**（`row\t<item_key>`）做逐键差分：整行 diff 曾误得「1,040 行变更」，键级差分实为 **16 条**。

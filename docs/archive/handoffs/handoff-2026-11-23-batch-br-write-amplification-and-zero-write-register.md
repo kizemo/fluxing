@@ -5229,3 +5229,158 @@ elay-02of06 与本会话交叉写入核查 ⇒ **无 Git 层冲突**，仅 1 处
 **红线全部不变（逐字继承 `## AP` / `## AO`）。** `AC-09` 仍 **FAIL 不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；**桶阶段 3（切读）/ 4（退役）仍禁**（规则 1 盲区未修：当前 `inventory_complete` 只看「拉到底了」，`unproven_keys` 不收「远端桶读不出来」的键）；生产 D1 / R2 / Cloudflare 只读；不动用户词典数据（D10）；`WeaselServer` 绝不杀不重启；凭据值绝不进日志 / 输出 / 提交物。
 
 **证据路径（`reports/**` 不入库）。** `reports\fluxing-br-1g\stage1-confirm-msbuild-20261129.log`（单独 msbuild，`MSBUILD_EXIT=0`）+ `reports\fluxing-br-1g\stage1-confirm-gate-20261129.log`（门禁四行原文，703 B）。可复现命令：`git merge-base --is-ancestor 1d86d8c HEAD`、`git log --oneline 1d86d8c..HEAD -- WeaselServer/Cloud test/TestFluxingCloud`、`git status --porcelain --untracked-files=no -- WeaselServer/Cloud test/TestFluxingCloud`、`git show 35fbdfa -- WeaselServer/Cloud/CloudSyncService.cpp WeaselServer/Cloud/CloudSyncService.h`。
+
+
+## AR（2026-11-29 10:5x · 第 3 代链 `relay-02of06` 阶段 2「判据④ 零改动复核环」收口：判据④ 的 PASS **在当前时点不再成立**（`bucket_older=10`，按 §1.3 条款 3 **不可归因 ⇒ 判红**）；探针鉴别力与三份夹具**逐字复现**；**零产品代码改动 / 零出包 / 零装机 / 生产零写入**）
+
+### AR.0 一句话
+
+`## AP` 用 2026-11-27 推送后快照把判据④ 改判 PASS。本环按台账 `stage_titles[1]` 做**零改动复核**：三份夹具样本（`good` / `badnewer` / `badolder`）与 AP 轮**逐字相等** ⇒ 探针无漂移、鉴别力成立；但把**当前（2026-11-29）侧车**放上判据重放时，`bucket_older` 由 AP 轮的 `0` 变成 `10`，且这 10 条按 `stage-2-rulings-20261127.md` §1.3 条款 3 **不可归因** ⇒ **判据④ 当前时点 = FAIL**。⇒ **不得据 `## AP` 宣称判据④ 现仍通过。** 成因已定位到「本地侧车这 10 条在 2026-11-28 10:00:47 又前进一次，而云端桶自 2026-11-27 17:21:22 起逐字节未变」；**这次本地前进究竟是「真实内容变更」还是「假空 / 副作用导致的重锚」未取证** ⇒ 移交阶段 3（P0 假空）机制定性。
+
+### AR.1 背景与本环定位
+
+- **链**：第 3 代链（2026-11-29 09:30:31 起，`docs\relay.json` = `status=running` / `current_stage=2` / `max_stages=6`）。阶段 1 = 确认环，**3/3 PASS**（handoff `## AQ`）；阶段 2 = 台账 `stage_titles[1]`「修复+重判轮（判据④ 已于 2026-11-29 用推送后快照重判 PASS，**本环只做零改动复核**，不写代码不出包不装机）」。
+- **复核对象** = `## AP` 顶节的四样本判绿结果：`live` 94,589 键 / `equal` 94,589 / `bucket_newer=0` / `bucket_older=0` / `unmapped=0`，配套四准入条款见 `docs\relay\stage-2-rulings-20261127.md` §1.3（条款 3 = `bucket_hlc.ms <= 1795565189774` 方可归因，**任一超阈 ⇒ 不可归因 ⇒ 判红**）。
+- **红线（本环全程遵守）**：零产品代码改动、零出包、零装机、生产 D1 / R2 / Cloudflare **只读**、不动用户词典数据、不杀 / 不重启 `WeaselServer`、桶阶段相位全程 0 / 1（3 / 4 永不启用）、`AC-09` 仍 FAIL **不得改记**。
+- **本环不越界**：不修规则 1 盲区（属后续独立批次）、不切读、不改 `stage-2-rulings-20261127.md` 的裁定文本（§1.3 的字面矛盾**已登记、本环不改**，见 AR.7）。
+
+### AR.2 复核方法（全部离线 / 只读，可复现）
+
+| # | 手段 | 形状 | 是否联网 / 写生产 |
+|---|---|---|---|
+| ① | 同快照同夹具**离线复跑**四样本 | `pwsh -NoProfile -ExecutionPolicy Bypass -File tmp\relay03\recheck-stage2-20261129.ps1`（内部逐样本调 `tmp\relay03\classify-r2-reread.ps1`，D1 走 `tmp\judge4-chunk-*.json` 缓存 ⇒ 不发 D1 请求；桶侧读盘上 blob ⇒ 不发 HTTP） | **零网络 / 零生产写** |
+| ② | **桶侧只读重抓**（消除「AP 轮桶快照冻结在 11-27」的时间戳错位） | `tmp\relay03\fetch-r2-buckets-recheck-20261129.ps1` = D1 `SELECT id, r2_key, item_count, cipher_len FROM sync_buckets WHERE user_id=…` + R2 `object get fluxing-sync/<r2_key>` × 1,024 | 生产**只读**（SELECT + GET） |
+| ③ | 侧车**键级**差分（真侧车 vs AP 轮副本） | 逐 `row` 键比对 `item_key` → 整行字段 | 只读 |
+| ④ | 诊断日志只读切片 | `%TEMP%\fluxing-profile-notify.log`（259 行 / mtime 2026-11-29 09:43:50） | 只读 |
+
+**夹具不变式**：三份样本用与 AP 轮**同一批**侧车副本（`tmp\relay03\sidecar-copy-good|badnewer|badolder.state`）与**同一批**桶 blob（`tmp\relay03\r2objs-reeread\`），只换 `live` 样本的侧车输入 ⇒ 差异只可能来自侧车本身。
+
+### AR.3 复核结果（逐条，盘上回读）
+
+**（1）三份夹具样本 = AP 轮逐字相等 ⇒ 探针无漂移、鉴别力成立**
+
+| 样本 | AP 轮（`## AP`） | 本环离线复跑 | 结论 |
+|---|---|---|---|
+| `good` | `equal=94573 / newer=16 / older=0 / unmapped=0` | **逐字相等** | ✓ |
+| `bad-newer` | `equal=94073 / newer=516 / older=0 / unmapped=0` | **逐字相等** | ✓ `516 = 16 + 500` 精确 |
+| `bad-older` | `equal=94073 / newer=16 / older=500 / unmapped=0` | **逐字相等** | ✓ `500` 精确、`0 + 500 = 500` |
+| 键集规模 | 恒 94,589 | 恒 **94,589** | ✓ |
+
+⇒ §1.2 鉴别力条款**全部成立**；**`bucket_older` 不是恒零假绿**，探针能红能绿。
+
+**（2）`live` 样本 = 唯一漂移点，且漂移可逐条归因**
+
+| 样本 | AP 轮 | 本环 | 差异 |
+|---|---|---|---|
+| `live` | `equal=94589 / newer=0 / older=0 / unmapped=0` | `equal=94579 / newer=0 / **older=10** / unmapped=0` | **+10 条 older** |
+
+**（3）桶侧两次抓取逐字节相同 ⇒ 云端桶自 2026-11-27 17:21:22 起未更新**
+
+| 产物 | 大小 | mtime | sha256 |
+|---|---|---|---|
+| `tmp\relay03\bucket-hlc-map-reread.tsv`（AP 轮） | 9,711,136 B | 2026-11-27 20:03:03 | `0B3B1D34EF012513701A7D93969406A1D9DD78C7C229F15EA82010082AFD9928` |
+| `tmp\relay03\bucket-hlc-map-recheck-20261129.tsv`（本轮重抓） | 9,711,136 B | 2026-11-29 10:09:25 | **`0B3B1D34EF012513701A7D93969406A1D9DD78C7C229F15EA82010082AFD9928`** |
+
+重抓过程自证：`rows=1024 / sum_item_count=94589`（2026-11-29 10:03:16）→ R2 `object get` × 1,024 用时 366 s（10:09:22 收官）→ `length_mismatch=0 of 1024` → `items=94589 / distinct_item_keys=94589 / dup_item_keys=0`（10:09:25）⇒ **桶侧内容与 AP 轮逐字节相同**。
+
+**（4）侧车键级差分 = 10 条，且与分类器输出一一对应**
+
+真侧车 `D:\Program Files\fluxing\user1\fluxing\fluxing-cloud-sync.state` = 12,284,872 B / mtime **2026-11-29 09:19:38** / sha256 `6BC6E9584BBC7A428376FDF34715DC3F0B4A1C4B4C081BDE670EA44F023BDD6C`；AP 轮副本 `tmp\relay03\sidecar-copy-good.state` = 12,284,873 B / mtime 2026-11-27 12:05:38 / sha256 `9B63635A6A6AA28DF567869C9EED61F89378DA219421932258C1BE6F61F9FED8`。
+
+| 项 | 值 |
+|---|---|
+| 键集规模 | live 94,589 = 副本 94,589（`only_live=0` / `only_good=0`） |
+| 逐字未变 | 94,573 |
+| **已变** | **16** 条 ⇒ 10 条 `old=1795747588092 → new=1795831246978`（墙钟 **2026-11-28 10:00:47**）+ 6 条 `old=1795751392344 → new=1795771282333`（墙钟 **2026-11-27 17:21:22** = 桶侧 max ⇒ 与桶侧**逐字相等** ⇒ 这 6 条正是上一环 11-27 那 6 条红，已被重锚成 `equal`） |
+| live 侧车 HLC **> 桶侧 max** 的条数 | **10**（distinct = `1795831246978`）⇒ **与分类器报出的 10 条 older 数量完全一致**（两条独立路径互证） |
+
+**（5）10 条归因 = 全部不可归因 ⇒ 判红**
+
+分类器自述（`tmp\relay03\classify-newbucket-run.log`，`verdict=OK` / exit=0）：
+
+```
+bucket_side=r2_direct rows=1024 buckets=1024 envelopes=94589 unique_keys=94589 item_count_mismatch=0 dup_keys=0
+bucket_pages=1024 buckets=1024 envelopes=94589 bucket_keys=94589 http_errors=0
+bucket_vs_sidecar equal=94579 bucket_newer=0 bucket_older_or_other=10 unmapped=0
+older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
+```
+
+10 条明细落盘 `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-newbucket-20261129.tsv`（1,666 B，表头 + 10 行）：`local_hlc` 统一 `1795831246978:<0..14>:c7cc011f1b29de53`、`bucket_hlc` 统一 `1795771282333:<1..15>:c7cc011f1b29de53`、归因列统一 **`RED_bucket_hlc_exceeds_cutoff`**、`device_differs=0`（同一设备，非多设备分叉）。
+
+按 §1.3 条款 3：`bucket_hlc.ms = 1795771282333 > 1795565189774`（cutoff = 2026-11-25 08:06:29）⇒ **存在超阈 `bucket_older` ⇒ 不可归因 ⇒ 判据④ 判红**（条款明文「不得改口径掩盖」）。
+
+### AR.4 裁定（本环唯一权威输出）
+
+| 判据 | 状态 | 依据 |
+|---|---|---|
+| ① `bucket pull` 无客户端缺陷 | **PASS**（沿用 §14.5，2026-11-27 15:56 轮：11 页全 2xx、`4xx=0`、零 5xx、`RETRY_SEEN=0`） | `docs\relay\stage-2-inventory.md` §14.5 |
+| ② 桶拉完整性 | **PASS**（沿用 §14.5：末页 `has_more=0`，`1024 / 94589` 与生产逐字相等） | 同上 |
+| ③ 桶推执行证明 | **PASS**（沿用 §14.5：16:02–16:06 有 `bucket quota ` 行、`901 + 0 >= 1`、`rows_pushed=1802 <= quota_rows=2000`） | 同上 |
+| ④ 桶侧不得旧于本地 | **FAIL（当前时点）** —— `unmapped=0` ✔ / `bucket_older=10` ✘，10 条全部超 cutoff ⇒ 不可归因 | 本环 AR.3 |
+
+**⇒ 阶段 2 四道判据 = 3 PASS / 1 FAIL（当前时点）。**
+
+**对 `## AP` 的定性（不得含糊）**：AP 的 PASS **在其自身快照对内成立**（AP 的 `live` 样本当时 94,589 键全 `equal`，且云端桶快照与当时侧车同批）⇒ **不是假绿、不是探针失灵**；但该 PASS **不是持久性质** —— 2026-11-28 10:00:47 本地侧车的 10 条再前进后，桶侧未同步 ⇒ PASS 失效。**本环不得写「判据④ PASS」。**
+
+### AR.5 成因：已坐实三步，第四步未取证
+
+| # | 事实 | 证据 | 状态 |
+|---|---|---|---|
+| 1 | 云端桶自 **2026-11-27 17:21:22** 起未更新 | 两次抓取 sha256 逐字节相同（AR.3-3） | ✅ 已坐实 |
+| 2 | 本地侧车这 **10 条**在 **2026-11-28 10:00:47** 又前进一次（`1795747588092 → 1795831246978`） | 侧车键级差分（AR.3-4） | ✅ 已坐实 |
+| 3 | 当前**桶阶段 = 0**（老端点单跑）⇒ 桶推路径不执行 ⇒ 桶侧**结构上不可能**追平本地 | 诊断日志 2026-11-29 09:43:50 一批 `bucket phase=0 pushed=0 skipped=0 pulled_buckets=0` | ✅ 已坐实 |
+| 4 | **这 10 条本地前进是「真实内容变更」还是「假空 / 快照链路副作用导致的重锚或重分配」** | 诊断日志 11-28 段**无记录**（该文件仅存 11-29 批次） | ❌ **未取证** |
+
+⇒ 第 4 步**正是阶段 3（P0 假空修复）的机制定性目标**（`plan-relay.md` §2 阶段 3 目标 ①「把 67 vs 92,353 的矛盾归因」）。**不得**把本环结论写成「云端真的丢了 10 条」，也**不得**写成「无害残留」—— 现象成立、机制未定。
+
+### AR.6 已验证 / 推断 / 未验证（三档）
+
+- **已验证（盘上回读 + 可复现命令）**：三份夹具样本逐字复现 AP 轮；live 样本 `older=10`；桶侧两次抓取逐字节相同；侧车 16 条变更明细与 10 条 older 一一对应；10 条归因列全为 `RED_bucket_hlc_exceeds_cutoff`；`unmapped=0`；`device_differs=0`；键集规模恒 94,589；生产本轮**零写入**。
+- **推断（有证据支撑但未直证）**：这 10 条是「本地确有变化 → 桶侧未推」的 phase-0 结构性后果（由事实 1/2/3 推出；未直证那次本地变化的触发源）。
+- **未验证**：① 11-28 10:00:47 那次本地前进的触发源与内容是否真变；② 侧车 `phase` 写回 `0` 仍未验证（等自然启动，禁杀进程）；③ `AC-09` / `AC-212` / `AC-215②` 状态不变（本环未触碰）。
+- **未做（明确不做）**：未改任何产品代码 / 未出包 / 未装机 / 未写生产 / 未改裁定文本 / 未修规则 1 盲区 / 未切读。
+
+### AR.7 红线状态（与 `## AP` / `## AQ` 一致，无放宽）
+
+- `AC-09` 仍 **FAIL，不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；`AC-212` / `AC-215②` **未判定**；`AC-213` / `AC-214` **永久退役**。
+- 桶阶段 `FLUXING_CLOUD_SYNC_BUCKET_PHASE` = 3（切读）/ 4（退役）**永不启用**；本链全程 0 / 1。
+- **规则 1 盲区未修**（`inventory_complete` 只看「拉到底了」，`unproven_keys` 不收「远端桶读不出来」的键）⇒ **不得切读**。
+- 生产 D1 / R2 / Cloudflare **只读**；用户词典数据**未动**。
+- **§1.3 的字面矛盾仍登记未改**（文中「任一 `bucket_hlc.ms > cutoff` 即红」与判绿定义冲突；本环**按条款 3 逐字执行**，未擅改裁定文本）—— 本环这 10 条**两种读法都判红**（字面条款 3 ⇒ 不可归因；语义上「桶侧确实是上一批次、本地已前进」⇒ 切读会丢这 10 条），故不存在「靠改口径翻绿」的空间。
+
+### AR.8 对链条的影响与移交（下一环须知）
+
+1. **阶段 2 的产出完成**（复核 + 裁定落盘 + 证据清单 + 台账 `stage_done`），**但判据④ 当前未绿** ⇒ 该红项**作为未闭环项显式移交阶段 3**，并在台账 `notes[]` 留痕。
+2. **本环不停链的理由**（避免误读为「红了就该停」）：台账 `stop_conditions` 里的 `blocked` 触发项是「人工检查点命中 / 同一验收连续两轮无实质进展 / 阶段超出预算」；本环**不缺权限、不缺人工输入**，缺的是**下一阶段的可执行工作**（把 10 条归因到「真变更 vs 副作用」并修掉）—— 而这**正是阶段 3 的定义**。且计划 §2 阶段 6 的硬前置把「阶段 2 完成且盲区闭合 / 判据④ 重判」列为**阶段 6 的闸门**，本环不构成放行依据。
+3. **阶段 6 放行前必须重过判据④ 的闸**：④ 当前的 10 条红**未闭环**，**不得**以本节或 `## AP` 作为切读依据。
+4. 若阶段 3 完成后 ④ 仍红且成因指向**口径**（例如 §1.3 条款 3 的 cutoff 是否应随最新桶批次前移）⇒ 属 **ADR 0081 的人工升格/改述范围**，链内环**不得自行改裁定文本**，按「需人工裁定」停链写 `blocked`。
+
+### AR.9 证据清单（全部盘上存在；`reports/**` 与 `tmp/**` **不入库**）
+
+| 路径 | 内容 |
+|---|---|
+| `tmp\relay03\recheck-stage2-20261129.ps1`（3,232 B） | 四样本离线复跑 runner（零网络零生产写） |
+| `tmp\relay03\recheck-stage2-20261129.log` | 复跑全量转录（`EXITCODE=0`，四样本 exit=0） |
+| `tmp\relay03\recheck-20261129-{live,good,badnewer,badolder}\gap-summary.txt` | 四份逐样本摘要（`good`/`badnewer`/`badolder` 与 AP 逐字相等；`live` = `older 10`） |
+| `tmp\relay03\fetch-r2-buckets-recheck-20261129.ps1`（5,244 B） | 桶侧只读重抓脚本（D1 SELECT + R2 GET，throttle=16） |
+| `tmp\relay03\r2-rows-recheck-20261129.json`（317,942 B / 10:03:15） | 重抓的 `sync_buckets` 行清单（1024 行） |
+| `tmp\relay03\r2objs-recheck-20261129\`（1,024 个 blob） | 重抓的桶对象体 |
+| `tmp\relay03\bucket-hlc-map-recheck-20261129.tsv`（9,711,136 B / 10:09:25） | 桶侧 HLC 映射（sha256 与 AP 轮**逐字节相同**） |
+| `tmp\relay03\classify-newbucket-run.log` | 分类器自述（`equal=94579 older=10 unmapped=0` / `older_attrib rows=10 residue=0 red=10` / `verdict=OK`） |
+| `tmp\relay03\recheck-20261129-live-newbucket\gap-summary.txt` + `gap-classified.tsv` | 对齐分类的逐 key 输出（94,589 行） |
+| `tmp\relay03\analyze-recheck-20261129.ps1`（6,203 B）+ `analyze-recheck-20261129.txt` | 侧车键级差分 + 诊断日志切片的可复现脚本与结果 |
+| `tmp\relay03\inspect-recheck-20261129.ps1` + `inspect-recheck-20261129.txt` | 两次桶快照哈希对比 + 分类器入参形状 |
+| `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-newbucket-20261129.tsv`（1,666 B） | **10 条 older 逐条归因明细**（条款 2 要求形状） |
+| `reports\fluxing-br-1g\judge4-v2-older-attrib-recheck-20261129.tsv` | 首次离线复跑（用 AP 轮桶快照）的 10 条明细 —— 与上表一致，两条独立路径互证 |
+| `docs\relay\stage-2-inventory.md` **§15** | 本环阶段 2 产物（四判据重判裁定 + 证据清单 + 工具坑） |
+
+**既有证据保留不动**：`reports\fluxing-br-1g\stage2-judge4-reread-verdict.md`（6,208 B，AP 轮判绿裁定书）、`judge4-v2-older-attrib-reread.tsv`（仅表头）、`stage2-judge4-verdict.md`（旧 FAIL 版）、`judge4-v2-older-attrib.tsv`（旧 6 条红）、`tmp\relay03\bucket-hlc-map-reread.tsv`、`tmp\relay03\r2objs-reread\`、`tmp\relay03\stage2-reread-run.log`。
+
+### AR.10 本环新增工具坑（照抄勿重踩）
+
+1. **`pwsh -NoProfile -Command "…"` 经 bash 传参会被吞**（引号与 `$` 展开错位，报「ScriptBlock 只能指定为 Command 参数的值」）⇒ 一律把逻辑写进 `.ps1` 文件再 `pwsh -NoProfile -ExecutionPolicy Bypass -File`。
+2. **后台跑 `pwsh … | Select-Object -Last N` ⇒ exit 1 且无输出、无日志**（本环首次复跑即此形态）⇒ 需要结果就**前台**跑并逐行 `Write-Output`；不要重复该失败形态。
+3. **分类器 `classify-r2-reread.ps1` 的输出目录由 `-OutDirName` 相对 `$tmpDir`（= `tmp`）拼接** ⇒ 传入 `relay03\<name>` 才落在 `tmp\relay03\<name>`；自己 Join `$tmpDir` 会拼出 `tmp\relay03\relay03\…` 而误报「MISSING」⇒ **以分类器日志里的 `summary_file=` 行为准**。
+4. **该分类器硬写 `tmp\relay03\r2-rows.json`（行 302）** ⇒ 想换桶快照只能换 `-R2BlobDir`；本轮两次抓取的桶快照**逐字节相同** ⇒ 等价，不构成证据缺口。
+5. **`Import-Csv -Delimiter "`t"` 读 `gap-classified.tsv` 时表头分隔符要显式给**；`legacy_hlc` 列在 `gap-classified.tsv` 里承载的是**桶侧** HLC（列名易误读为 legacy 表）。
+6. **侧车行末无换行 / 格式差异会让整文件 diff 报出上千行假变更** ⇒ 必须按**键**（`row\t<item_key>`）做逐键差分，再统计「值变了多少条」；本环按整行 diff 曾误得「1,040 行变更」，键级差分实为 **16 条**。
