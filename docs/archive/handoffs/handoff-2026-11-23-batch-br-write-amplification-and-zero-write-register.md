@@ -5450,6 +5450,11 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 
 **过程记录**：`reports\fluxing-br-1g\stage3-bump-1.3.15.ps1`（升版）/ `stage3-build.1.3.15.cmd` + `stage3-build.1.3.15.log`（构建）/ `stage3-install.ps1` + `stage3-install.log`（装机）；`reports/**`、`tmp/**` 不入库。
 
+**本环入库与台账回执**：
+- 代码提交 `ea00cbe`（见 §AS.5，已推送）；**收口提交 `327a28c`**（`installer: 升版 1.3.15 并落阶段 3「P0 假空修复」收口（handoff ## AS + 接力 prompt 改写）`，含 `version.txt` + `CHANGELOG.md` + 本 handoff + 改写后的接力 prompt）⇒ 推送后 `HEAD == git ls-remote kizemo refs/heads/feat/100-cloud-sync == 327a28c87aeb20a6722f415d44fbd10641e080f3`（硬判据成立）。
+- 台账第二段式闸门：`LEDGER_CAS_OK` / `LEDGER_SESSION_REGISTERED`（session=`mvs_74e39a2099ac4e51ac73595e3753479e`，stage=3，source=stage_field）/ `LEDGER_RULES_OK stages=3->3 sessions=2->3 notes=25->33` / `LEDGER_COMMITED before=6A354B72C7B13535E63519334FCE184128485698E8F7CD7F1089AD86169EDB04 after=6F361E51B51AED2D3C521FAE59AFC96CCF314FD40238C00F2EB3F9F7EC06B557 current_stage=3->4` ⇒ 现台账 `status=running current_stage=4 max_stages=6 stages=1:done,2:done,3:done sessions=3 notes=33`。
+- 台账补丁 `docs\relay\patch-relay03-stage3-done.json`（纯 ASCII，5,286 B）按既有惯例**不入库**（保持未跟踪）；`docs/relay.json` 被 gitignore ⇒ 台账本身不入库。
+
 ### AS.7 回答阶段 2 移交的问题（10 条红行）
 
 **= 真实内容变更；不是假空、不是快照链路副作用导致的重锚或重分配。**
