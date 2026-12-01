@@ -5571,3 +5571,32 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 - 本会话**不 adopt 自跑**（上下文已重，避免复现预算停链）；spawn 全新首环。
 - **先 commit+push（plan/handoff/prompt 三路径）再 spawn**，保证首环读到新 plan/handoff/prompt。
 - 未闭环遗留（不阻塞阶段 4）：`wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
+
+## AV — 第 4 代阶段 1 确认环收口（2026-12-01 · relay-01of06 · 三件判据全绿 · 零改动）
+
+> 本节 = 第 4 代链阶段 1（确认环）收口，自带完整背景/目标/进度/计划/裁决。执行会话 = `mvs_7e69692d3d8f4285b98cf8f37675abc0`；派工来源 = `mvs_3f49f4b31a6e4a508a393a23243d62a8`（`## AU` 换代会话，用户批准「换代，续跑阶段 4」）。确认文档全文 = `docs\relay\stage-1-confirm-20261201.md`（盘上）。
+
+### AV.1 背景与目标
+
+- 第 4 代链六阶段：1 确认 / 2 零改动复核 `## AR` / 3 零改动复核 `## AS`+ADR 0082 / 4 R2 对象体核对与搬运（真实重心）/ 5 PG 重灌 / 6 切源 W7 收口。阶段语义以 `docs\plan-relay.md` §2「2026-12-01 变更通知（第 4 代）」为准；台账旧标题只作历史文案。
+- 本环目标 = 对第 3 代阶段 1 结论（`docs\relay\stage-1-inventory.md`）做零改动复核，三件判据全绿后移交阶段 2。**零产品代码改动、零出包、零生产写**；写集 = `docs/relay/**` + `reports/fluxing-br-1g/**`。
+
+### AV.2 三件判据全绿（实测盘上回读）
+
+1. **判据① 祖先确认 PASS**：`git merge-base --is-ancestor 1d86d8c HEAD` ⇒ `ANCESTOR_EXIT=0`；HEAD=`a83ebf584b67d80cd9bb8ff62f8591914e98aa53` == `git ls-remote kizemo refs/heads/feat/100-cloud-sync`（预检轮逐字相等）。预检同读 `PROCESS_PHASE=0` / `USER_PHASE=0`。
+2. **判据② 门禁四行复跑 PASS**：phase=0 → 单独 msbuild `test\TestFluxingCloud\TestFluxingCloud.vcxproj`（Release x64、显式 `/p:SolutionDir=`、MSBuild 绝对路径 VS18 BuildTools，`MSBUILD_EXIT=0`）→ `gate-p0-run.ps1`。四行原样：`PASS=1059 FAIL=0` / `UFFFD_COUNT=0` / `CLANGFORMAT_HUNK_DRIFT=0` / `CLANGFORMAT_WHOLEFILE_DRIFT=3`（HEAD 存量、不进判据）。1059 = AS 基线 1047+12。**防假绿三核验全命中**：`EXE_NEWER_THAN_SOURCES=True` / `EXE_MARKER_P0S3_HITS=13` / `P0S3_PASS_HITS=12`（run log）；exe sha256 `E331C54023FD6C87A07DE14639134078D7738F21540275437266785E58D1B0E4`（1,094,656 B，MSBuild up-to-date 未重链 ⇒ 与 AS 轮同一二进制，零产品改动下属预期）；`GATE_END_MARKER=True`。证据 = `reports\fluxing-br-1g\stage1-gate-wrap-20261201.log` + `stage1-gate-stdout-20261201.log`。
+3. **判据③ 结论面比对 PASS**：`git log 1d86d8c..HEAD -- WeaselServer/Cloud test/TestFluxingCloud` 恰 2 提交 —— `ea00cbe65a91119ee7fadf7da1cd6d3683f4920b`（ADR 0082 快照新鲜度+归属护栏：只触 `CloudUserDictIo.{h,cpp}` / `CloudRimeUserDictBackend.cpp` / test + 文档，**不触 `CloudSyncService.{h,cpp}`** ⇒ 不推翻桶 HLC / 926 / 规则 1 结论）与 `35fbdfac605464ec76e7be9150195b1b2871ab14`（bucket pull 同页有限重试 + 1.3.14，已被第 3 代 `stage-1-confirm-20261129.md` 比对、本轮复核其后无新增）。规则 1 v2 锚点在 HEAD 仍在（`CloudSyncService.h:771` / `cpp:2209` / `TestFluxingCloud.cpp:6217`，grep 实证）。运行时结论（926→1 / F3 / 替代口径 93,279 相等 / 基线 1014 / 鉴别力用例）按零改动口径**维持原登记、不重跑**。门禁前后结论面 tracked dirty=0。
+
+### AV.3 判据现状（红线不变）
+
+- **AC-09 仍 FAIL 不改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；AC-212 / AC-215② 未判定；AC-213/214 永久退役。
+- **判据④ 判红（`bucket_older=10`）维持**（盘上 `## AR` / `## AS.7` 为准；memory「改判 PASS」属过期时点不采用）；cutoff 前移 = 人工裁定；阶段 6 放行前必须重过该闸。
+- **桶相位冻结 0/1**（3/4 永不启用）；规则 1 盲区未修 ⇒ 不得切读。（桶相位 ≠ 接力阶段。）
+- `sync_items` 新鲜值 = **60,176**（阶段 5/6 不得再抄 40,069 / 40,061）；生产 D1/R2/Cloudflare 只读、本轮零生产写；WeaselServer pid 620164（1.3.15）未杀/未重启；未动用户词典 / 注册表。
+
+### AV.4 收口动作与移交
+
+- 台账闸门**两次提交**（新台账 `stages=[]`，闸门 `stage_done` 查找先于 `append_stage` 应用 ⇒ 单 patch 合带必报 `stage_not_found`）：① `append_stage(id=1)`；② `stage_done=1` + `stage_fields` + `bump_current_stage=true` + `next_session_id` + `notes_append` / `ledger_docs_append`（纯 ASCII 字符串条目）。
+- git 收口 commit 携带本节 + 确认文档 + prompt 改写（docs 前缀、显式三路径）；push 硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `git rev-parse HEAD`；实测结果以台账与 git 盘上回读为准。
+- 下一环 = **relay-02of06 阶段 2 零改动复核环**（复核对象 `## AR`，判据④ 判红维持）；起环后回读三要素（workspace_dir / effective_model / status）+ `relay-lock.ps1 -Action adopt` 转交链锁。
+- 未闭环遗留（不阻塞阶段 4，同 AU.6）：`wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置未裁定；ECS env 80,000 vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
