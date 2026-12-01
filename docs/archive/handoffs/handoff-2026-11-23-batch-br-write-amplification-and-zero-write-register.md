@@ -5888,3 +5888,76 @@ plan 判据逐字：「逐 key 存在性核对 + 可解密回读；缺项清单�
 - 幂等前提 = 目标表先清空；PG 只是镜像，**D1 仍是唯一现役写入端**，阶段 5 不改客户端指向。
 - 本环移交基线：ECS 对象体 = 1024 文件（本轮新增 1024），Σ`item_count` = 94,589，D1 `sync_buckets` = 1,024 行，Σ`cipher_len` = 27,075,156 B。
 - 接力 prompt 已就地改写；起环信息（会话 id / workspace / 模型）见本环收尾回执。
+## BA 阶段 5 闭环：PG 快照重导重灌与一致性核对 PASS（relay-05of06 · 2026-12-01）
+
+> 顶节按 plan §3 第 2 条追加（UTF-8 无 BOM + 全 LF），**不改写既有顶节字节**。权威进度源 = 本文件**最后一个** `## [A-Z]` 顶节。
+
+### BA.0 本环身份
+
+- 会话 = `mvs_0db7541ed3d1403b841985bc3ae66df3`（relay-05of06-stage5-pg），派工自 `mvs_5fcaaf57353e4b25ae85046162b5a904`；第 4 代无人值守接力链第 **5/6** 环。
+- 阶段 5 = **PG 快照重导重灌与一致性核对**（切读硬前置二，plan §2）。总裁定 = **STAGE5_VERDICT=PASS，attempts=1**（无漂移重试），证据 `reports\relay-stage5-pg\verdict.txt`。
+- 链总目标：客户端云同步切源到自建 `api.jury.xin`（W7 四段「双写→校验→切读→退役」，不跳段、可一键回滚）。
+
+### BA.1 目标与授权边界
+
+- 阶段 5 目标：生产 D1 全量导出 → PG 方言转换 → ECS PostgreSQL `fluxing_sync` 单事务清空重灌 → 三方一致性核对（PG = 转储 = D1 终读），为阶段 6 切读建立可信 PG 镜像基线。
+- **唯一写集 = ECS PG 数据面**（8 张业务表 TRUNCATE + 重灌，单事务；plan §2 明文授权）；`schema_migrations` 只核验不清空；D1 / R2 / Cloudflare 全程**只读**（三次现读 `meta.rows_written=0`、库 `size_after=28770304` 不变 ⇒ D1 零写入实证）。
+- 未 stop/restart `fluxing-sync.service`；不动 ECS 服务配置 / env / systemd；不动用户词典数据；未杀未重启 WeaselServer；**零产品代码改动 / 零改包 / 零安装**（纯数据面轮）。
+
+### BA.2 时间线与根因闭环（第一、二次 runner 失败已定性）
+
+- 时间线（`run.log`）：18:05:47 START（stamp=20261201-180546）→ 18:05:48 PG_PRE（旧基线 users=4 / devices=25 / refresh_tokens=242 / email_verifications=8 / password_resets=2 / mail_outbox=4 / sync_items=40076 / sync_buckets=1000 / schema_migrations=4）→ 18:05:54 D1_PRE1 → 18:06:17 EXPORT_OK → 18:06:22 D1_POSTEXP1（零漂移）→ 18:06:24 CONVERT_OK → 18:06:25 TRUNCATE_INJECTED → 18:06:35 LOAD_OK attempt=1 → 18:06:41 D1_FINAL1 + CHECK 全 True → 18:06:42 HEALTH=404（预期）+ STAGE5_DONE verdict=PASS。
+- 失败 1：`verify.sql` 聚合 UNION 类型错 ⇒ 5 支数值聚合加 `::text` 修复。
+- 失败 2：D1 预读 counts 9 支 UNION ALL 被拒 `too many terms in compound SELECT: SQLITE_ERROR [code: 7500]`。判别探针坐实：p1 两支成功 / p2 九支两壳（PS5.1 与 pwsh7）同败 len=425 / p3 标量子查询成功 ⇒ **compound SELECT 支数上限 <9**；**7500 在本上下文 = SQLITE_ERROR 通用包装，不是额度耗尽** ⇒ 无需等 UTC 午夜、无需 cron 补排。最小修复 = counts 改标量子查询单行 9 列 + 解析 `$row=$c[0]` 逐列；第三次 runner 一次通过。
+- 工具坑（本环新增）：探针判绿 `IndexOf('[')` 对错误 JSON 假绿（`"notes": [` 也命中）⇒ **探针判绿必须读盘内容**；d1-pg 转储字节差属预期（盘上 23,695,708 B vs 转换器 outBytes 23,695,590 B，差 118 B = TRUNCATE 注入语句，不是不一致）。
+
+### BA.3 判据裁定（全部盘上现读）
+
+| 判据（plan §2 阶段 5） | 裁定 | 实测 |
+|---|---|---|
+| 9 表行数与 D1 逐表一致 | **PASS** | 三方全等（PG = 转储 = D1 终读）：users 5 / devices 26 / refresh_tokens 554 / email_verifications 9 / password_resets 2 / mail_outbox 4 / sync_items 60179 / sync_buckets 1024 / schema_migrations pg=4 ↔ d1_migrations=4 |
+| 孤儿行 = 0 | **PASS** | orphans=0 |
+| Σ`item_count` 一致 | **PASS** | sum_ic=94589（PG = D1 终读） |
+| 迁移 0001–0004 四行齐 | **PASS** | 0001_init / 0002_password_resets / 0003_sync_items_updated_index / 0004_sync_buckets |
+| `GET /health` 预期 404 | **PASS** | HEALTH=404（服务无 /health 路由，预期非异常） |
+
+- 聚合 7 项全等：sum_ic=94589 / sum_cl=27075156 / max_b=5710 / max_i=93022 / max_m=8 / upd_b=1795771800 / upd_i=1796117250。
+- CHECK：dumpMatch=True / d1Match=True / migOk=True / seqOk=True / mailBsn=0；序列 sync_items 93022|93022 / sync_buckets 5710|5710 / mail_outbox 8|8；mail_outbox nl_rows=4 / literal_bsn=0。
+- 转换：stmtCount=61811 / outBytes=23695590 / hex=[] / warn=[]；LOAD_EXIT=0。
+- 转储：`tmp\d1dump\d1-full-20261201-180546.sql` 25,117,732 B，sha256 `DDFDEB441DD8EF97D099355A3D1FB3D2242AA5362805740B9EA72F45949E0258`。
+
+### BA.4 诚实边界
+
+- **PG 只是镜像**：D1 仍是唯一现役写入端，客户端指向未变（仍 `api.aiec.fun`）；本轮不改任何客户端 / 服务端路由代码，PG 镜像已刷新到 2026-12-01 18:06 快照。
+- 本轮不升版、不出包、不装机；ECS 服务配置 / env / systemd 未动；`WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异仍登记未改（改它要重启服务，本轮不做）。
+
+### BA.5 判据现状（不得篡改）
+
+- `AC-09` 仍 **FAIL**（不得改记）；判据④ 仍 **RED**（`bucket_older=10`，本地超前 134 行未再扩大，以盘上 `## AR` / `## AZ.5` 为准）；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；C5 可解密回读未判定留阶段 6。
+- 记忆摘要「判据④改判 PASS」「current_stage=3/6」条目均为**过期数据，不作数**；一切以盘上为准。
+
+### BA.6 未闭环与阶段 6 硬前置缺口
+
+1. **判据④ RED 未过闸 + 规则 1 盲区未修 + C5 未判定 ⇒ 阶段 6 不得放行切读**（C5 需客户端真机解密回读，服务端结构性不可行）。
+2. **三项人工裁定未拍板**：`api.jury.xin` 放行范围（只放行 api.jury.xin，不放行 *.jury.xin）/ ECS 5432 公网收口授权 / 两条探针账号清理。
+3. 桶相位冻结 0/1，3/4 永不启用；切源必须走 W7 四段不跳段；回滚闸门 = 改回 `kDefaultBaseUrl` 一个字符串（`WeaselServer/Cloud/CloudAccountDialog.cpp:60-61`），不得同批删旧端点代码。
+4. `sync_items` 漂移未归因（AZ.5 条 2，+3）⇒ 阶段 6 一律现读，禁抄旧基线（40,069 / 40,061 / 60,176 / 60,179 均为过期值）。
+5. 完整清单见 `docs\relay\stage-5-pg-reload-20261201.md` §6。
+
+### BA.7 证据路径 + sha16（证据不入库：reports/** 与 tmp/**）
+
+- `reports\relay-stage5-pg\verdict.txt`（1121 B / `923DB6DF8B82D4D6` / tail4 `1495`）
+- `reports\relay-stage5-pg\comparison-attempt1.txt`（640 B / `6CD587FE71BCC601` / tail4 `B0A2`）
+- `reports\relay-stage5-pg\pg-post1.txt`（684 B / `9BC127BE0FE26CF4` / tail4 `A7FE`）
+- `reports\relay-stage5-pg\convert-summary.json`（301 B / `A5EFADB20120035C` / tail4 `8815`）
+- `reports\relay-stage5-pg\run.log`（1755 B / `A0805253E878D4AD` / tail4 `E7ED`；首行 BOM 属 PS5.1 Add-Content 预期）
+- `tmp\d1dump\d1-full-20261201-180546.sql`（25,117,732 B / `DDFDEB441DD8EF97` / tail4 `0258`）
+- `tmp\d1dump\d1-pg-20261201-180546.sql`（23,695,708 B / `CC7303B43C80746C` / tail4 `F711`；+118 B = TRUNCATE 注入，属预期）
+- D1 终读 `d1-final*.json`：三次现读 `meta.rows_written=0` / `size_after=28770304`。
+
+### BA.8 收口与移交
+
+- 方案文档 `docs\relay\stage-5-pg-reload-20261201.md` 已全量改写落盘（§4 执行记录 / §5 判据裁定 / §6 未闭环 / §7 证据索引）；接力 prompt 已就地改写为 stage-6 版（`docs\archive\prompts\prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md`）。
+- 提交基线 HEAD = `7d9e755ac9f6e7c842e900f7ee71cd50925883ce`（== kizemo 远端，上一环 docs 已补推）；本环 git 收口显式三路径（方案文档 + 本顶节 + prompt），push 硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `git rev-parse HEAD`；**本环 commit sha 见台账 stage 5 `commit` 字段与派工回执**。
+- 台账闸门两次提交：① `append_stage(id=5)`；② `stage_done=5` + `stage_fields` + `bump_current_stage=true` + `notes_append` / `ledger_docs_append` ⇒ `current_stage` 由 5 → **6**；起环后第三次提交登记 `next_session_id`。
+- 下一环 = **relay-06of06-stage6-cutover（最后一环，不再开新环）**：起环信息（会话 id / workspace / 模型）见本环收尾回执；锁经 `relay-lock.ps1 -Action adopt` 转交。阶段 6 硬前置缺口见 BA.6，**未全部满足不得放行切读**；验收成立且全 done ⇒ `set_status done`，缺口仍在 ⇒ `set_status awaiting_user` + `blocked_on_append`，两种情况都必须回传派工会话。
