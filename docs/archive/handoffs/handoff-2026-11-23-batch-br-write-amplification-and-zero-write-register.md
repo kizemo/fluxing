@@ -5520,3 +5520,54 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 - **判据④ 当前判红**（`unmapped=0` ✔ / `bucket_older=10` ✘）⇒ 阶段 6 放行前必须重过该闸。
 - 生产 D1 / R2 / Cloudflare **只读**；本轮**零生产写**。
 - 本轮**未写用户词典数据**；未改 `cloud/fluxing-sync/**`；未动 `docs/relay.json`（只经闸门脚本改写）。
+
+## AU — 第 4 代换代收口（2026-12-01 · 人工换代执行 + 新链 bootstrap · 搬运未跑）
+
+> 本节 = 第 4 代链的起点收口，自带完整背景/目标/进度/计划/裁决；新会话先读本节再读 `## AT`。执行会话 = `mvs_3f49f4b31a6e4a508a393a23243d62a8`（第 3 代阶段 4 停链环，依用户授权代为行使换代裁量）。
+
+### AU.1 背景与授权
+
+- 第 3 代阶段 4 环单轮工具调用 > 40 未收敛 ⇒ 按协议停链（`## AT`）：台账 `blocked`、锁释放、**只读 recon 判 OK**、migrate/verify 未跑。
+- **用户 2026-12-01 15:17 批准「换代，续跑阶段 4」**。依 `plan-relay.md` §5 前言「由上游会话代为行使人类裁量」，由本会话代为执行换代。
+- 恢复路径 = `plan-relay.md` §4 :134 盘上原文认定的停链后**唯一受支持路径**：归档 blocked 旧台账 → 重跑 `start-relay.ps1` 重新 bootstrap。（闸门拒收 `set_status=running`；启动器对 blocked 台账 `exit 3`；bootstrap 只在台账**不存在**时执行 ⇒ 顺序不可颠倒。）
+
+### AU.2 换代执行（盘上回读）
+
+- **归档留证**：旧 `docs\relay.json`（blocked，sha256 `285D3E969C2BEA90CAFA359B05C50B4D9A9CB1E694F8E599349B224649ECCFBE`，20,708 B）→ 字节级拷贝至 `docs\relay\archive\relay-20261201-stage4-blocked.json`（拷贝前后 sha256 逐字相等）→ 原台账经顶层 `rm` 可恢复移除（mavis-trash）。
+- **工具坑（新）**：`Move-Item` 被本机硬安全策略拦（视为删除源文件，非受认可可恢复通道）⇒ 改 `Copy-Item` 留证 + 顶层 `rm` 可恢复删除，等效且合规。归档目录已存在，无需 `New-Item`。
+- **重跑启动器**：`start-relay.ps1 -MaxStages 6 -PlanDoc docs\plan-relay.md -StageTitles <第 4 代六行映射> -WorkspaceDir <repoRoot>`；`START_RELAY_EXIT=0`。`-StageTitles` 为**自由文本块**（:368 原样存台账、:421 原样插入 STAGE PLAN，无数组拆分）。
+- **新台账** `docs\relay.json`：sha256 `A16BD7C34A152A49C2255CAAF74B016CF34425777B35CAFD8B2E614169EFEA10` / `status=running` / `current_stage=1` / `max_stages=6` / `stages=sessions=notes=0` / `next_session_id=null`。
+- **锁**：`LIVE holder=start-relay:261056 stage=1 ttl_s=1800`（首环须 30 分钟内 adopt）。
+- `next-relay-prompt.txt` 5,752 B；`plan_doc` 37,527 B（含第 4 代变更通知）。HEAD=`ba82352`（与 kizemo 同步）。
+
+### AU.3 第 4 代阶段语义映射（编号不复位，仍 1–6）
+
+- **阶段 1 = 确认环**：上一链阶段 1 结论零改动复核（三件判据；门禁最低 `PASS>=1014`，第 3 代基线 1059）。写集空（只 `docs/relay/**` + `reports/fluxing-br-1g/**`）。**确认环写新文件 `docs\relay\stage-1-confirm-20261201.md`，不覆写 `stage-1-inventory.md`**。
+- **阶段 2 = 零改动复核环**：核对第 3 代阶段 2 四判据 v2 重判证据与结论仍成立（`## AR`；④ 判红 `bucket_older=10`）；**不重做真机轮**。
+- **阶段 3 = 零改动复核环**：核对第 3 代阶段 3 P0 假空修复证据与结论仍成立（`## AS` + ADR 0082 + `PASS=1059`）；**不重做修复**。先例 = `stage-1-confirm-20261129.md` §7。
+- **阶段 4/5/6 = 真实剩余工作**（内容不变）。
+- 台账 `stage_titles` 由 bootstrap 按本映射写入（闸门白名单不含 `stage_titles`、禁手改）⇒ **阶段语义一律以 plan 文件为准**（plan :47-48）。
+
+### AU.4 阶段 4 续跑要点（本链真实重心）
+
+- **migrate 前必须重跑 recon 刷新**（`Load-Rows` 读 `d1-buckets-raw.txt`；ECS 枚举须与 `ecs-before.txt` 逐字节相等，否则 `ECS_STATE_CHANGED`）。
+- **`sync_items` 新鲜值 = 60,176**（≠ 冻结基线 40,069，+20,107 漂移已登记）；阶段 5/6 不得再抄 40,069/40,061。
+- **R2 逐 key 存在性核对由 migrate 下载阶段实现**：1,024 件全下载成功才上传；任一失败 ⇒ `MIGRATE_VERDICT=FAIL_DOWNLOAD no upload performed` `exit 2` ⇒ 停链回问（取不到 key = 硬判据不成立）。
+- **搬运/回滚设计定案 `## AT.4`**：throttle 4 下载 + 逐件 `size==cipher_len`+sha256 + 单 tar scp + 远端 sudo 解包/`chown fluxing:fluxing`/chmod + `compare.csv` 1,024 行全量比对；回滚 = 只删 `added-keys.txt` 所列（前置 `ecs-before` 空态留证）。
+- **「可解密回读」子判据服务端结构性不可行**（E2E 无解密密钥、`AUTH_PEPPER` 生产值不可获得）⇒ **诚实登记未判定**，留待阶段 6 客户端真机轮，不得自称 PASS。
+- **判据**（plan :95）：逐 key 存在性核对 + 缺项清单落盘 + R2↔ECS 两端 key 集合差分 = 0（缺项以清单留证，不静默补写）。
+
+### AU.5 判据现状（不得篡改）
+
+- **AC-09 仍 FAIL**（只有日志出现 `AC09_VERDICT=PASS` 才可改记）；AC-212 / AC-215② 未判定；AC-213/214 永久退役。
+- **判据④ 以盘上 `## AR`/`## AS` 判红（`bucket_older=10`）为准**；`## AP` 的 PASS 与 memory「改判 PASS」属过期时点，不采用。cutoff 前移 = 人工裁定。
+- **桶相位冻结 0/1**（`FLUXING_CLOUD_SYNC_BUCKET_PHASE`=3/4 永不启用）；规则 1 盲区未修且判据④未按 v2 重判前不得切读。（桶相位 ≠ 接力阶段。）
+- 生产 D1/R2/Cloudflare **只读**（写生产须人工单独授权）；ECS 对象目录写入 = plan §2 阶段 4 明文授权。
+- **绝不杀/重启 WeaselServer**（pid 620164）；多 runner 绝不并发；起跑前 `Test-Path` 自检。
+
+### AU.6 移交下一环
+
+- 下一环 = **第 4 代阶段 1 确认环**（`relay-01of06`）。**首环开跑第一步先 `relay-lock.ps1 -Action adopt -SessionId <首环id>` 接管启动器锁**（TTL 1800）。
+- 本会话**不 adopt 自跑**（上下文已重，避免复现预算停链）；spawn 全新首环。
+- **先 commit+push（plan/handoff/prompt 三路径）再 spawn**，保证首环读到新 plan/handoff/prompt。
+- 未闭环遗留（不阻塞阶段 4）：`wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
