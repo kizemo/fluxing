@@ -5827,3 +5827,64 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 - 下一环 = **relay-04of06 · 阶段 4「R2 对象体核对与搬运」**（真实重心）：重跑 recon 刷新（ECS 枚举 + D1 新鲜值确认无漂移；`sync_items` 新鲜值 = **60,176**）→ 把 `## AT.4` 回滚方案正式落文档 → R2 逐 key 存在性核对（**取不到 key ⇒ 硬判据不成立 ⇒ 停链回问**）→ migrate（throttle 4 下载；逐件 `size == cipher_len + sha256`；单 tar + scp；远端 sudo 解包 / chown / chmod）→ verify（`compare.csv` 1,024 行期望 vs 实际，**两端差分 = 0**）→ 按 `docs\plan-relay.md` §3 收尾六步收口转阶段 5。
 - 「可解密回读」**诚实登记未判定**（E2E 无解密密钥、`AUTH_PEPPER` 生产值不可获得 ⇒ 服务端结构性不可行）⇒ 留待阶段 6 客户端真机轮，**不得自称 PASS**。
 - 未闭环遗留（不阻塞阶段 4，同 AX.3 未验证段）：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置未裁定；§1.3 条款 3 cutoff 前移待人工裁定；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
+## AZ 阶段 4 闭环：R2 对象体核对与搬运完成（relay-04of06 · 2026-12-01）
+
+> 顶节按 plan §3 第 2 条追加（UTF-8 无 BOM + 全 LF），**不改写既有顶节字节**。权威进度源 = 本文件**最后一个** `## [A-Z]` 顶节。
+
+### AZ.1 本环定位与授权边界
+
+- 链 = 第 4 代接力链（2026-12-01 用户裁定「换代，续跑阶段 4」），阶段语义以 `docs\plan-relay.md` §2「2026-12-01 变更通知（第 4 代换代）」为准。
+- 阶段 4 = **R2 对象体核对与搬运**（切读硬前置一）：此前 `r2_key` 只是指针，ECS `FLUXING_OBJECT_ROOT=/var/lib/fluxing-sync/objects` 的内容**从未核对、从未搬运** ⇒ 直接切读必然读空。
+- **授权边界**：ECS 对象目录写入 = plan §2 阶段 4 明文授权；生产 D1 / R2 / Cloudflare **只读**（零写）；不动用户词典数据；`FLUXING_CLOUD_SYNC_BUCKET_PHASE` 保持 0/1，阶段 3/4 仍禁（规则 1 盲区未修 ⇒ 不得切读）。
+- **零产品代码改动 / 零改包 / 零安装 / 零用户词典改动 / 未杀未重启 WeaselServer**。
+
+### AZ.2 判据裁定（plan §2 阶段 4 逐字 + 本环裁定）
+
+plan 判据逐字：「逐 key 存在性核对 + 可解密回读；缺项清单落盘；R2 与 ECS 两端 key 集合差分 = 0（缺项以清单形式留证，不静默补写）。」
+
+| # | 判据 | 裁定 | 盘上证据 |
+|---|---|---|---|
+| C1 | 逐 key 存在性核对 | **PASS** | 下载 1024/1024 全成功，失败件 0 |
+| C2 | 密文完整性（`size == cipher_len` + 双端 sha256 一致） | **PASS** | `compare.csv` 1024 行，`match=True` 1024 / `False` 0，`mismatch = 0` |
+| C3 | 两端 key 集合差分 = 0 | **PASS** | `missing_after = 0`，`extras_after = 0`，ECS 文件数 1024 |
+| C4 | 缺项清单落盘 | **PASS（清单空且已落盘）** | `missing-keys.txt` / `extras-keys.txt` / `added-keys.txt`（1024 项） |
+| C5 | 可解密回读 | **未判定（结构性不可行）** | 无解密密钥 + `AUTH_PEPPER` 生产值不可获得 ⇒ 服务端不可解密回读，留阶段 6 客户端真机轮 |
+
+- 阶段 4 判据总裁定 = **主判据 PASS**（C1–C4），**C5 诚实登记未判定**，**不得**据此宣称「对象体已验证可用」。
+
+### AZ.3 执行要点与实测数字（盘上回读时刻 2026-12-01 17:38:33）
+
+- 重跑 recon 刷新：`RECON buckets=1024 sum_item_count=94589 sum_cipher_len=27075156 sync_items=60179 | RECON ecs_files_before=0 missing=1024 extras=0 | RECON_VERDICT=OK`；`RECON_VERDICT=OK`。
+- 搬运前 ECS 对象根 = **0 文件**（`ecs-before.txt`，sha16 `E3B0C44298FC1C14`）⇒ 写入无存量可伤，回滚只删本轮 1024 个文件。
+- 并发写者自检：`ecs-precheck.txt` 与 `ecs-before.txt` 逐字节相等才继续（不等即 abort，零写）。
+- 下载：throttle 4，`DOWNLOAD_OK count=1024`，逐件落 `results\<id>.json`；任一件失败 ⇒ `MIGRATE_VERDICT=FAIL_DOWNLOAD no upload performed` ⇒ 不上传不伪造。
+- 首轮 `DOWNLOAD_FAIL count=3 ids=5336,5474,5658 results=1024/1024` ⇒ Cloudflare 侧瞬时故障（`500 code:10500` / `fetch failed`，**非 404** ⇒ 非对象缺失）⇒ 首轮判 FAIL 且**零上传**；`-Resume` 只重取这 3 件后由 `migrate-run-retry-20261201.log` 判 PASS，首轮 FAIL 日志原样留证。
+- 传输：`TAR_OK bytes=27862528 sha256=DD482534288042B637ABA7D1C3D3C5EA58617777639CE4CEE9F464B76B7CD47D`；`sudo -n tar -xf` + `chown -R fluxing:fluxing` + 目录 755 / 文件 644。
+- migrate 判定：`MIGRATE keys=1024 ecs_after=1024 mismatch=0 missing_after=0 extras_after=0`；`MIGRATE_VERDICT=PASS`。
+- 独立 verify（重新枚举 + 重新 `sha256sum`，不复用 migrate 内存结果）：`VERIFY keys=1024 ecs_files=1024 mismatch=0 missing=0 extras=0`；`VERIFY_VERDICT=PASS`。
+- migrate-verdict.json 原文：`{   "mode": "migrate",   "at": "2026-12-01T17:30:31.9110790+08:00",   "keys": 1024,   "download_ok": 1024,   "tar_bytes": 27862528,   "tar_sha256": "DD482534288042B637ABA7D1C3D3C5EA58617777639CE4CEE9F464B76B7CD47D",   "ecs_files_after": 1024,   "mismatch": 0,   "missing_after": 0,   "extras_after": 0,   "verdict": "PASS" }`。
+
+### AZ.4 产出物（全部盘上回读）
+
+- 阶段交付文档：`docs\relay\stage-4-r2-20261201.md`
+- 搬运/回滚方案（搬运前先行成文）：`docs\relay\stage-4-r2-migration-20261201.md`
+- handoff 本顶节 + 就地改写的接力 prompt：`docs\archive\prompts\prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md`
+- 证据目录（不入库）：`reports\relay-stage4-r2\`，关键件 sha16 = `compare.csv ECA8F73F8848F42D` / `migrate-verdict.json 55419BAA0EB3AD93` / `ecs-after.txt 1F9229EB8FDAED1D` / `ecs-verify.txt 1F9229EB8FDAED1D` / `ecs-sha.txt 6106E2676F5CB1B0` / `added-keys.txt C87497D04D72CD31`
+- handoff 本文件字节：724971 B，sha16 `FD28CFD30E0973EA`
+- 提交基线：HEAD = `453ea47c890c7915c63c7f2743e831d91b344229`（本环提交后以 `git ls-remote` 与 `git rev-parse HEAD` 逐字相等为硬判据）
+
+### AZ.5 诚实边界与未闭环项（阶段 5 / 6 必读）
+
+1. **C5 可解密回读未判定** ⇒ 阶段 6 放行前必须补客户端真机解密回读。
+2. **`sync_items` 漂移未归因**：recon 实测新鲜值 ≠ plan 所载 60,176（差 +3），且 ≠ 冻结基线 40,069 ⇒ 阶段 5/6 **一律现读**，禁止抄旧值；本环未归因、未改任何基线。
+3. **判据现状不得篡改**：`AC-09` 仍 **FAIL**（不得改记）；`AC-212` / `AC-215②` 未判定；`AC-213` / `AC-214` 永久退役；判据④ 仍**判红**（`bucket_older = 10`，本地超前行数 134 未再扩大）⇒ 阶段 6 放行前必须重过该闸；cutoff 前移 = 人工裁定。
+4. **PG 侧仍落后**（仍是 2026-11-26 23:36 快照）⇒ 阶段 5 重导重灌（目标表先清空）后才谈切读。
+5. **规则 1 盲区未修** ⇒ 桶相位 3/4 仍禁。
+6. 生产写 = 0（唯一写 = 授权内的 ECS 对象目录）。
+
+### AZ.6 下一环（阶段 5 = PG 快照重导重灌与一致性核对 · 切读硬前置二）
+
+- 判据（plan §2 逐字）：9 表行数与 D1 逐表一致；孤儿行 = 0；Σ`item_count` 一致；迁移 0001–0004 四行齐；`GET /health` 预期 404。
+- 幂等前提 = 目标表先清空；PG 只是镜像，**D1 仍是唯一现役写入端**，阶段 5 不改客户端指向。
+- 本环移交基线：ECS 对象体 = 1024 文件（本轮新增 1024），Σ`item_count` = 94,589，D1 `sync_buckets` = 1,024 行，Σ`cipher_len` = 27,075,156 B。
+- 接力 prompt 已就地改写；起环信息（会话 id / workspace / 模型）见本环收尾回执。
