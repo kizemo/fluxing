@@ -5979,3 +5979,71 @@ plan 判据逐字：「逐 key 存在性核对 + 可解密回读；缺项清单�
 **工具坑（本轮新增/复现，可直接抄）**：① `bash` 里内联 `powershell.exe -Command` 时 **`$_` 与 `$var` 被 bash 吞掉**、`\"` 转义会破坏命令 ⇒ **一律写 `.ps1` 用 `-File` 执行**（本轮 `reports/relay-stage6-w7-20261201/{preflight,probe-routes,probe2,probe3}.ps1`）；② **台账 `stages[]` 只有 5 条而 `current_stage=6`** ⇒ 阶段 6 条目不存在，`stage_done=6` 必 `stage_not_found`，须先 `append_stage`（闸门契约 `relay-ledger.ps1:261/:263/:319-323`）；③ HKCU `Software\Fluxing` **无 `RimeUserDir` 值**（`REG_RIME_USER_DIR_SET=False`）⇒ 侧车物理路径取不到，相位证据改用 `FLUXING_CLOUD_SYNC_BUCKET_PHASE` 环境变量（其优先级本就高于侧车，ADR 0077 生效口径），**不要凭猜测翻找用户目录**；④ 匿名 GET `/v1/sync/buckets` 与 `/api/v1/sync/buckets` 在两侧**均 404** ⇒ 该端点需鉴权，**不得据此判定桶路由不存在**；⑤ `git ls-remote kizemo` 本轮**可用**（返回 `a793bf55…`）⇒ §AZ 记录的「SOCKS5 通道断」已恢复，两条通道都要实测。
 
 **未闭环（全部需人工）**：D-α 放行范围 / D-β 橙灰云 / D-γ 证书路线 / **D-δ 域名身份坐实（新）** / D-ε `5432` 收口窗口与授权 / D-ζ 探针账号清理（含 `wb.probe.*@aiec.fun`，`stage-2-wb-selfproof-20261127.md:160/:164`）/ D-η 判据④ 重过方式（其 runner 必杀 `WeaselServer`，与本阶段红线冲突）；另 `§1.3 ③` cutoff 前移待裁定、ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 未闭合、`wb-probe.ps1 -Stage cleanup` 未跑、ADR 0078 三护栏未真机演练、D1 已判退役但仍是唯一现役写入端。**链已停在 `awaiting_user`，续链须人工换代 + 重跑 bootstrap（`set_status running` 人类专属）。**
+
+## BC 链条终态独立复核 + 人工裁定指针（relay-02of06 · 2026-12-01）
+
+> 本节由**非末环**会话 relay-02of06（原阶段 2 零改动复核环）在收到阶段 4/5/6 回执后写入，作用是给**人工拍板**提供一份**证据级终态摘要**。本节**只追加**于文件末尾（既有节字节未改写）。
+> **时间序提示**：本 handoff 的既有约定 = **新者在下**（末尾）；但 `## AY`（本会话 2026-12-01 17:00 的「阶段 3 独立复核」节）当时按「新顶节」口径插在**文件第 1 行**，与末尾序不一致 ⇒ **字节保留、不移动**（移动 = 重写既有结构，协议禁止）；`## AY` 的结论已被 `## AZ` / `## BA` / `## BB` 与本节**取代**。
+
+### BC.1 独立盘上复核结果（不采信自报，逐项现读）
+
+| 项 | 盘上实测（2026-12-01 本轮现读） |
+| --- | --- |
+| 台账 sha256 | `11C8D76198FF10DC5CE585160ACEF6F942D4C2DEDD5F4DE3D4D8B6F4ADE86AEE`（38,777 B） |
+| 台账状态 | `status=blocked` / `current_stage=6` / `max_stages=6` |
+| stages | 1 `done PASS` / 2 `done PASS_RECHECK_WITH_ITEM4_RED` / 3 `done PASS_5_CRITERIA` / 4 `done PASS_MAIN_CRITERIA_DECRYPT_READBACK_UNDETERMINED` / 5 `done PASS` / 6 `pending`（verdict 空） |
+| sessions / notes | 6 / 28 |
+| next_session_id | `mvs_0711144d43ed4e0c928096b28512e514`（末环会话） |
+| 链锁 | `LOCK_FREE`（已释放） |
+| git HEAD | `ce2ef7bb835462c8a61847213863610d3a3876eb` |
+| 提交序列 | `ce2ef7b` → `3de79ca` → `a793bf5`(阶段5) → `7d9e755`(阶段4) → `453ea47`(本会话阶段3复核) → `dbdb875` → `4b67d93` → `4f86ff3` |
+| handoff | 747,124 B / 无 BOM / LF（CRLF=0）/ 51 个 `## ` 节（追加本节后 52） |
+| 阶段文档 | `stage-1-confirm` / `stage-2-recheck` / `stage-3-recheck` / `stage-4-r2`(+`-migration`) / `stage-5-pg-reload` / `stage-6-w7-cutover` 全部在盘 |
+| 人工换代用 prompt | `docs\relay\next-relay-prompt.txt`（6,894 B / 2026-12-01 18:45） |
+
+⇒ 与阶段 4/5/6 各环自报**一致**；阶段 3 由本会话在 17:00 独立复核（见 `## AY`），其结论**未被后续环推翻**。
+
+### BC.2 一处本轮未能独立复核的项（诚实边界）
+
+- **push 硬判据本轮未成立**：本轮 `git -c http.proxy= -c https.proxy= ls-remote kizemo refs/heads/feat/100-cloud-sync` 直连失败（`Failed to connect to github.com port 443 after 21080 ms`）⇒ `HEAD == ls-remote` **本轮无法复验**。
+  - **归因**：**间歇性通道故障，不是提交丢失**。实证三连：阶段 4 环三通道全断（proxy `TLS unexpected eof` / direct connect timeout）→ 阶段 5 环 18:3x 恢复并成功 push（`ls-remote == rev-parse HEAD == ce2ef7b…`）→ 本轮再次断。远端最后一次已知状态 = `ce2ef7b…`（阶段 5/6 环 18:3x 实测）。
+  - **后果**：本节自身 commit 若 push 失败，则**本地领先远端一提交**，下一环须先补 push 再继续（不需改代码、不需重做）。
+- **并发会话痕迹**（阶段 6 已登记、本节不追溯不改）：阶段 6 文档同字节数 15,971 而 sha16 由 `334B01CADE8BEF97` 变为 `B1848DB56E575EAF`；末环首提 `cb1719e` 被抹除后重放为 `3de79ca`；`5:done` 系并发会话登记、末环未独立复核 ⇒ **本轮同样不为 `5:done` 背书**。
+- **仓库根历史遗留**未跟踪文件 `True`（263 B / 2026-11-27 / KBOTH 证据）仍在，未提交未清理（非本链产物，不擅删）。
+
+### BC.3 终态判定（链条整体）
+
+- 第 4 代 6 环：**阶段 1–5 验收通过**（阶段 2 含 1 项判红、阶段 4 含 1 项未判定）、**阶段 6 验收不成立 ⇒ 链在 `blocked` 终止**。
+- **切源四段（双写 → 校验 → 切读 → 退役）一段未动**：`WeaselServer/Cloud/CloudAccountDialog.cpp:60` 的 `kDefaultBaseUrl` 仍为 `https://api.aiec.fun`；User 级 `FLUXING_CLOUD_SYNC_BUCKET_PHASE=0`（3/4 仍禁）；WeaselServer 本链全程未被杀/重启。
+- 未改任何产品代码、未做任何生产写（生产 D1/R2/Cloudflare 全程只读）、未碰用户词典与 `RimeUserDir`。
+
+### BC.4 待人工拍板（沿用末环决策单 `docs\relay\stage-6-w7-cutover-20261201.md` §5.1，措辞归一）
+
+| 决策 | 选项 | 末环建议（不代拍） | 不拍的后果 |
+| --- | --- | --- | --- |
+| **D-δ** 切源目标身份坐实 | 授权下一环跑**只读**域名对账（域名 `/v1/health` + 只读业务端点指纹 vs ECS 本机 `127.0.0.1:8787` 同端点） | **授权**（零写入、零凭据、代价可逆） | `api.jury.xin` 是否真指向 ECS 无证据 ⇒ 一切切源证据可能指向错误后端 |
+| **D-α** `api.jury.xin` 放行范围 | 只放行该域名 / 放行 `*.jury.xin` | 只放行 `api.jury.xin` | 客户端无法合法指向自建后端 |
+| **D-β** 橙云 / 灰云 | 橙云（Cloudflare 代理）/ 灰云（直连 ECS） | 先定 D-δ 再选；若切源则灰云直连最利于归因 | 边缘层与源站混叠，判据无法归因 |
+| **D-γ** 证书路线 | Cloudflare 边缘证书 / ECS 自签+固定 / Let's Encrypt | 与 D-β 联动 | 装机后 TLS 校验失败 ⇒ 同步整轮静默不可用 |
+| **D-ε** ECS `5432` 收口窗口与代执行授权 | 你自做 / 授权按 runbook 执行（先现读、改后复测、失败即回退） | 授权，且**先收口再切源** | PG 公网暴露，切源后风险放大 |
+| **D-ζ** 探针账号清理 | 只清 `ak.probe.*` 两条 / 连 `wb.probe.*` 一起清 / 暂不清 | 连 `wb.probe.*` 一起清（`wb-probe.ps1 -Stage cleanup`） | 库内常驻测试账号，污染统计与预算口径 |
+| **D-η** 判据④ 重过方式 | 维护窗内跑取证 runner（**会杀/重启 WeaselServer**）/ 人工在场时跑 / 维持不重判 | 人工在场时跑 | 判据④ 永远停在 RED ⇒ 阶段 6 硬前置永远不闭合 |
+
+**附三项**：① `§1.3 ③` cutoff 是否前移至「迁移启动时刻」；② ECS env `WRITE_BUDGET_ROWS_PER_DAY` 盘上仍 `80000`、拍板 `20000`（落盘需重启 8787 服务）；③ 阶段 6 四段是否放行。
+
+**末环新发现（切源前第 0 号前置）**：两个域名 `/v1/health` 均可匿名 GET，但 `environment` 字段与既有认知**相反**（`api.jury.xin` = production、现役 `api.aiec.fun` = dev），且两者 DNS 均落 Cloudflare 边缘 ⇒ **从未有任何一环经域名证明 `api.jury.xin` 打到 ECS**。证据基线 `reports\relay-stage6-w7-20261201\probe3.txt`（本轮未复测，仅引用）。
+
+### BC.5 未闭环项（原样登记，本节未改判）
+
+`AC-09` 仍 **FAIL**（只有日志出现 `AC09_VERDICT=PASS` 才可改记）｜`AC-212` 未判定｜`AC-215` 判据② 未判定｜`AC-213` / `AC-214` **永久退役**｜判据④ 仍 **RED**（`bucket_older=10`，本地超前 134 未再扩大）｜**规则 1 盲区未闭合**（`CloudSyncService.cpp:1309/1331/1373/1474/1668/1671/2097`）⇒ 桶相位 3/4 与切读仍禁｜C5「可解密回读」本轮**未推进**（服务端结构性不可行；客户端真机轮需先切源）｜`sync_items` 漂移 +3（60,179 vs plan 载 60,176）未归因｜ADR 0078 三条护栏未做真机演练｜`wb-probe.ps1 -Stage cleanup` 未跑｜D1 已判退役但仍是唯一现役写入端。
+
+### BC.6 续链路径（**人工换代后**才可起链）
+
+- `set_status=running` 属**人类专属**（`docs\relay\relay-ledger.ps1:350` 拒绝机器置位）⇒ 续链须人工换代：把 blocked 台账**按字节归档**到 `docs\relay\archive\`，再重跑 `docs\relay\start-relay.ps1`（`docs\plan-relay.md:146`）。
+- 起环后**第一件事 = D-δ**（只读、零写入、代价可逆）；会话命名保持 `relay-NNofMM` 零填充序。
+- 起环 prompt 已就绪：`F:\soft\00selfmade\rime_claude\docs\relay\next-relay-prompt.txt`（全路径指针版）。
+- 阶段 1–5 的结论**已在盘上成立**，新链**不得重跑**阶段 1–5。
+
+### BC.7 本轮改动范围（诚实声明）
+
+仅：① 本节追加（handoff 末尾，既有节字节未改）；② 台账**追加 1 条** `notes_append`（记录本次独立复核结论与「push 硬判据本轮不可复验」；不改 status、不改字段、不改计数口径）；③ 1 次 git commit（仅本节一个路径，显式 add）。**未改产品代码、未改台账既有字段、未动 handoff 既有节、未动 WeaselServer、未写生产、未清理历史遗留 `True` 文件。**
