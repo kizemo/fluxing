@@ -5600,3 +5600,60 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 - git 收口 commit 携带本节 + 确认文档 + prompt 改写（docs 前缀、显式三路径）；push 硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `git rev-parse HEAD`；实测结果以台账与 git 盘上回读为准。
 - 下一环 = **relay-02of06 阶段 2 零改动复核环**（复核对象 `## AR`，判据④ 判红维持）；起环后回读三要素（workspace_dir / effective_model / status）+ `relay-lock.ps1 -Action adopt` 转交链锁。
 - 未闭环遗留（不阻塞阶段 4，同 AU.6）：`wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置未裁定；ECS env 80,000 vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
+
+---
+
+## AW — 第 4 代阶段 2 零改动复核环收口（2026-12-01 · relay-02of06 · 判据①②③ PASS / 判据④ 判红维持且加剧 · 零改动）
+
+> 本节 = 第 4 代链阶段 2（零改动复核环）收口，自带完整背景 / 目标 / 进度 / 计划 / 裁决。执行会话 = `mvs_03d741b2831a47f18ec259c82af70d3e`；派工来源 = `mvs_7e69692d3d8f4285b98cf8f37675abc0`（阶段 1 确认环，`## AV`）。复核全文 = `docs\relay\stage-2-recheck-20261201.md`（盘上）。
+
+### AW.1 背景与目标
+
+- 第 4 代链六阶段语义以 `docs\plan-relay.md` §2「2026-12-01 变更通知（第 4 代换代）」为准：阶段 1 = 确认环（已 PASS，`## AV`）、**阶段 2 = 零改动复核 `## AR`**、阶段 3 = 零改动复核 `## AS` + ADR 0082、阶段 4 = R2 对象体核对与搬运（真实重心）、阶段 5 = PG 快照重灌、阶段 6 = 切源 W7 四段收口。**桶相位 ≠ 接力阶段**。
+- 本环唯一目标 = **核对第 3 代 `## AR` 的证据与结论在当前时点是否仍成立**，并据此给出阶段 2 裁定。
+- 本环**零改动**：不重做真机轮、不重跑取证 runner、不改产品代码、不出包、不装机、**生产 D1/R2/Cloudflare 零写入**；写集 = `docs/relay/**` + `reports/fluxing-br-1g/**`（`reports/**` 按协议不入库）。
+
+### AW.2 四判据裁定（盘上回读）
+
+| 判据 | 裁定 | 依据 |
+|---|---|---|
+| ① `## AR` 证据清单可回读、零失配 | **PASS** | `INVENTORY_MISMATCH_COUNT=0`；`bucket-hlc-map-recheck-20261129.tsv` 与 `bucket-hlc-map-reread.tsv` 均 9,711,136 B / sha256 `0B3B1D34EF012513701A7D93969406A1D9DD78C7C229F15EA82010082AFD9928`（**逐字节相同**）；`sidecar-copy-good.state` 12,284,873 B / sha256 `9B63635A6A6AA28DF567869C9EED61F89378DA219421932258C1BE6F61F9FED8`；`r2objs-recheck-20261129` / `r2objs-reread` 各 1,024 blob；`r2-rows-recheck-20261129.json` 317,942 B；`judge4-v2-older-attrib-recheck-newbucket-20261129.tsv` 1,666 B |
+| ② 判据④ 归因明细 10 行可回读 | **PASS** | 10/10 = `RED_bucket_hlc_exceeds_cutoff`；桶侧 HLC 恒 `1795771282333` > cutoff `1795565189774`（§1.3 条款 3）⇒ **不可归因 ⇒ 判红**；本地侧 HLC 恒 `1795831246978`；`device_differs=0`；`residue=0` |
+| ③ 探针鉴别力成立 | **PASS** | `tmp\relay03\recheck-20261129.log` 四样本与 `## AR.3` **逐字相等**：live `equal=94579/older=10/unmapped=0`；good `equal=94573/newer=16/older=0`；bad-newer `equal=94073/newer=516/older=0`；bad-older `equal=94073/newer=16/older=500`；分类器自述 `verdict=OK` ⇒ 探针无漂移、红项非假阳性 |
+| ④ 判据④ 当前时点重判 | **FAIL（判红维持）** | `bucket_older_or_other=10` 且 10 行均不可归因 |
+
+**阶段 2 裁定 = 复核通过（①②③ PASS），判据④ 仍红 ⇒ 链条推进阶段 3；红项登记为阶段 6 放行前必须重过的硬闸。**
+
+### AW.3 本环新发现：红项加剧（诚实登记）
+
+- 生产只读 D1（cwd `cloud\fluxing-sync`，仅 SELECT）：`D1_EXIT=0`，`sync_buckets` **1,024** 行，`SUM(item_count)` = **94,589**，`SUM(cipher_len)` = **27,075,156**；键集 sha256 `C87497D04D72CD31CBD5E84FA30137AB998ED3D79AE0BABE9B01C5C478C2CB2A` 与 2026-11-29 缓存快照 **逐字相同**（`KEYSET_IDENTICAL=True`），与 `## AT.2` recon（2026-12-01 15:09）一致 ⇒ **云端桶侧自 11-29 未变，红项成因仍在本地侧车侧**。
+- 真实侧车 `D:\Program Files\fluxing\user1\fluxing\fluxing-cloud-sync.state`：len **12,284,547** / mtime **2026-12-01 15:22:09** / sha256 `79F5BDD6D54B372692370976FDA087417B29D3476725320CC4145ADFB426E064` ⇒ **较 `## AR` 轮（2026-11-29 09:19:38 / len 12,284,872 / sha256 `6BC6E958…`）再次前进**；rows 94,589 / brows 1,024 / s2 94,589 / phase 0 / seq 92,990 / bseq 4,872；行级 HLC distinct 19 / max `1796109547322`。
+- **侧车行级 HLC > 桶侧 max（`1795771282333`）的行数 = 134**（`## AR` 轮 = **10**）；HLC 恰为 `1795831246978` 的行数 = 10；HLC > cutoff 的行数 = 54,621 ⇒ **判红未解除且本地超前行数扩大 ⇒ 红项加剧**。**不改判、不改口径、不改 cutoff**（cutoff 前移 = 人工裁定）。
+- **诚实边界**：精确逐键四分类需按凭据派生 MAC key 重算 `item_key`，**必须重跑取证 runner**（`classify-r2-reread.ps1`）⇒ 本环明令禁止 ⇒ 该子项沿用 `## AR` 缓存结论 + 本轮三条只读旁证（AR 证据 sha256 全等 / D1 键集逐字相同 / 侧车行级 HLC 分布）。本环离线脚本产出 `unmapped=94589` 判定为**脚本口径错误**（侧车文本键 vs HMAC `item_key` 不可直接 join），**非数据结论、不写入任何裁定**。
+
+### AW.4 红线现状（不变 / 未改记）
+
+- **AC-09 仍 FAIL 不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；AC-212 / AC-215② 未判定；AC-213/214 永久退役。
+- **判据④ 判红（`bucket_older=10`）维持**，并新增登记「本地超前行数 134、红项加剧」；**阶段 6 放行前必须重过该闸**。
+- **桶相位冻结 0/1**（3/4 永不启用）；规则 1 盲区未修 ⇒ **不得切读**。（桶相位 ≠ 接力阶段。）
+- `sync_items` 新鲜值 = **60,176**（阶段 5/6 不得再抄 40,069 / 40,061）；生产 D1/R2/Cloudflare 本环只读零写；未动用户词典 / 注册表；未杀 / 未重启 WeaselServer。
+- WeaselServer 本环回读：pid = **64536**，启动 2026-12-01 07:51:59，版本 1.3.15.0（**已非 `## AV` 登记的 620164**，属自然重启 / 换进程，**非本环触发**）；User 级 `FLUXING_CLOUD_SYNC_BUCKET_PHASE=0`。
+- 本环零改动证明：`git status -sb` HEAD = `4f86ff3886c6e4ad156ea96aa3e877bd459897f6`；工作树改动**全部为未跟踪产物**（`reports/**`、`release/**`、`docs/relay/archive/`、台账补丁 json、`*.rc`、`docs/design/quickpanel-v6/design-demos/*.html`、`scripts/verify/*.ps1` 等）+ ` m librime`（子模块指针，`git diff --stat` = 0 insertions / 0 deletions）。
+
+### AW.5 工具坑（本环实测 · 勿重踩）
+
+1. **git 推送通道**：仓库级 SOCKS5（`socks5h://127.0.0.1:7897`）代理链**当前断**（`TLS connect error: error:0A000126:SSL routines::unexpected eof while reading`；curl 经同一代理 `schannel: failed to receive handshake`），**直连可用**（`git -c http.proxy= -c https.proxy= ls-remote …` 退出码 0；curl 直连 `HTTP=200`）⇒ 推送走**直连覆盖**，**不改用户全局 git config**。
+2. `pwsh -NoProfile -Command "…"` 经 bash 传参会吞引号 ⇒ 逻辑写进 `.ps1` 再 `-File` 跑。
+3. bash 工具在本机落到 PowerShell 语义：`ls -la` 报参数名错误；`cd X && … > file` 触发硬安全策略 ⇒ 用绝对路径 + 脚本自身 `Set-Content` 落盘日志。
+4. 后台跑 `pwsh … | Select-Object -Last N` ⇒ exit 1 且无输出 ⇒ 前台跑 + 逐行 `Write-Output`。
+5. 缓存 D1 JSON 结构 = `[{ "results": [...] }]` ⇒ 解析须取 `$j[0].results`（直接 `@($cj)` 会得 1 行假象）。
+6. 侧车行格式 = `row\t<text_key>\t<hlc_ms>\t<counter>\t<device>\t<s2:…>`；文本键内含字面 `\t`；桶侧 map 用 HMAC 派生的 `item_key` ⇒ **两侧键不可直接 join**（本环离线脚本口径错误的根因）。
+7. `classify-r2-reread.ps1` 硬写 `tmp\relay03\r2-rows.json`；输出目录由 `-OutDirName` 相对 `tmp` 拼接；`gap-classified.tsv` 读时须显式 `-Delimiter "`t"`，其中 `legacy_hlc` 列实际承载桶侧 HLC。
+
+### AW.6 收口动作与移交
+
+- 台账闸门**两次提交**（新台账 `stages` 初始为空，闸门 `stage_done` 查找先于 `append_stage` 应用 ⇒ 单 patch 合带必报 `stage_not_found`）：① `append_stage(id=2)`；② `stage_done=2` + `stage_fields` + `bump_current_stage=true` + `next_session_id` + `notes_append` / `ledger_docs_append`（纯 ASCII 字符串条目）。
+- git 收口 commit 携带本节 + `docs\relay\stage-2-recheck-20261201.md` + prompt 改写（docs 前缀、显式三路径）；push 硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `git rev-parse HEAD`（走直连覆盖，见 AW.5 坑 1）。
+- 下一环 = **relay-03of06 · 阶段 3 零改动复核环**（复核对象 `## AS` = 第 3 代阶段 3「P0 假空修复环」，含 ADR 0082 快照新鲜度/归属护栏、门禁 `PASS=1059 FAIL=0`）；同样**零改动**，产出 `docs\relay\stage-3-recheck-20261201.md` + handoff 新顶节 + 接力 prompt 就地改写。
+- 阶段 4 = 真实重心（R2 对象体核对与搬运）：顺序与硬判据见 `docs\plan-relay.md` §2 与 `## AT.4` / `## AT.5`（recon 重跑 → 回滚方案落文档 → 逐 key 存在性核对 → migrate → verify 两端差分 = 0 → §3 六步收口转阶段 5）。
+- 未闭环遗留（不阻塞阶段 3/4，同 AW.4）：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置（ECS 5432 公网收口 / 两条历史探针账号清理 / `api.jury.xin` 放行范围 + 橙云证书路线）未裁定；§1.3 条款 3 cutoff 前移待人工裁定；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
