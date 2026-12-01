@@ -1,3 +1,89 @@
+## AY 阶段 3 独立复核 + 链续推 + 台账字段回填（relay-02of06 · 2026-12-01）
+
+### AY.1 本节范围（自足：新会话无需回翻派工书）
+
+- **背景**：BR-①g 接力链第 4 代（协议见 `docs/plan-relay.md`、`docs/agent-relay.md`），共 6 阶段。阶段 2 = 零改动复核环（本会话原职责，已在 `## AW` 收口）。阶段 3 = 会话 `mvs_a8a63732f50f4fedb04518e3cdf3ef3f`（relay-03of06），自报五判据全 PASS、commit `dbdb8752d8a0c2d9223fa8739cdfc7dc893c5287`、台账 `current_stage=4`。
+- **本节记录三件事**：① 对阶段 3 回信的**独立盘上复核**（不采信自报）；② 阶段 3 环**漏起阶段 4** 的链路缺口处置；③ 台账 `stage id=3` 空字段回填 + `next_session_id` 重指。
+- **目标**：链不中断；台账与盘上事实一致；交接可被下一环独立复核而不依赖本会话记忆。
+- **本轮未改任何产品代码**；未写生产 D1/R2/Cloudflare；未动 WeaselServer 进程。
+
+### AY.2 阶段 3 回信独立复核 = 全部一致（结论：采信）
+
+| 复核项 | 回信自报 | 盘上独立回读 | 判定 |
+| --- | --- | --- | --- |
+| 台账 `current_stage` | 4 | 4 | 一致 |
+| 台账 stages 1/2/3 | 全 done | 1:done,2:done,3:done | 一致 |
+| 台账 sessions / notes | — | sessions=3 / notes=9（复核当时） | 一致 |
+| 台账 sha256 | `FE91C994…C67AC1` | `FE91C99443E26DF08E25CF67A5DE7C3124A33B06DFCABF05F8E4805A10C67AC1` | 一致 |
+| git 提交 | `dbdb8752…` | `git rev-parse HEAD` == `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `dbdb8752d8a0c2d9223fa8739cdfc7dc893c5287`（直连覆盖） | 一致 |
+| 阶段 3 阶段文档 | — | `docs\relay\stage-3-recheck-20261201.md` = 21,894 B（mtime 2026-12-01 16:46:57） | 存在 |
+| handoff 顶节 | `## AX` | `## AX` 位于行 5663 | 一致 |
+| 接力 prompt 首行 | 阶段 4 口径 | 首行已是阶段 4 起跑口径 | 一致 |
+| 真实侧车 | — | 12,284,547 B / mtime 2026-12-01 16:25:28 | 存在 |
+
+### AY.3 发现并处置的两个链路缺口
+
+**缺口①（致命·会停链）**：阶段 3 环**没有创建阶段 4 会话**——会话列表中不存在 `createdBySessionId = mvs_a8a63732f50f4fedb04518e3cdf3ef3f` 的新会话 ⇒ 阶段 3 收口后无人接手，链停摆。
+- **处置**：由本会话补起 relay-04of06 会话 `mvs_5fcaaf57353e4b25ae85046162b5a904`（title=`relay-04of06 · 阶段4 R2对象体核对搬运`，workspace=`F:\soft\00selfmade\rime_claude`，model=`minimax/MiniMax-M3`，mode=activated，`createdBySessionId=mvs_03d741b2831a47f18ec259c82af70d3e`）。起跑消息写明：阶段 4 任务全文（recon 刷新 → `## AT.4` 方案落文档 → R2 逐 key 存在性核对 → migrate → verify → 收口转阶段 5）、全部红线、push 直连覆盖姿势、台账两次提交配方、**停链分支**与「完成后回信本会话 `mvs_03d741b2831a47f18ec259c82af70d3e`」。
+
+**缺口②（台账登记不一致）**：台账 `next_session_id` 被阶段 3 写成它自己（`mvs_a8a63732…`）；且 `stage id=3` 的 `verdict` / `commit` 字段为空（阶段 3 环只 `stage_done=3`，未填字段）。
+- **处置**：经 `docs\relay\relay-ledger.ps1` 闸门用 `stage_fields` 回填空字段（**不新增顶层键、不改 status、不改阶段计数、不重复注册 session**），并把 `next_session_id` 重指到新阶段 4 环。
+
+### AY.4 台账回填实录（四步配方，可复制）
+
+```
+# 1) 取 sha
+pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action status
+#    → sha256=FE91C99443E26DF08E25CF67A5DE7C3124A33B06DFCABF05F8E4805A10C67AC1 status=running current_stage=4 stages=3 sessions=3 notes=9
+# 2) 补丁文件 docs\relay\patch-relay03-stage3-fieldbackfill.json（纯 ASCII）
+#    stage_done=3 / stage_fields{verdict=PASS_5_CRITERIA, commit=dbdb8752…} / next_session_id=mvs_5fcaaf… / notes_append×2
+# 3) DryRun
+pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action commit -ExpectSha256 FE91C994…C67AC1 -Patch docs\relay\patch-relay03-stage3-fieldbackfill.json -DryRun
+#    → LEDGER_CAS_OK / LEDGER_SESSION_ALREADY_REGISTERED session=mvs_a8a63732… / LEDGER_RULES_OK stages=3->3 sessions=3->3 notes=9->11
+# 4) commit
+pwsh -NoProfile -File docs\relay\relay-ledger.ps1 -Action commit -ExpectSha256 FE91C994…C67AC1 -Patch docs\relay\patch-relay03-stage3-fieldbackfill.json
+#    → LEDGER_COMMITED after=EFBE7372AC43CD282DA4709F38C9EA54FBD6946E3D60DD0A5C23EB0FE80F2154 current_stage=4->4
+```
+
+**盘上回读（提交后）**：`stage id=3 status=done verdict=PASS_5_CRITERIA commit=dbdb8752d8a0c2d9223fa8739cdfc7dc893c5287`；`next_session_id=mvs_5fcaaf57353e4b25ae85046162b5a904`；`current_stage=4 / status=running / sessions=3 / notes=11`。
+
+### AY.5 链锁交棒
+
+`LOCK_ADOPTED holder=mvs_5fcaaf57353e4b25ae85046162b5a904 prev_holder=mvs_5fcaaf57353e4b25ae85046162b5a904 stage=4`。
+`stage=4` 是**锁元数据**，不是接力阶段判据；阶段号一律以台账 `current_stage` 为准。阶段 4 环首步亦自行 adopt 同一会话 id（幂等，无冲突）。
+
+### AY.6 阶段 4 环「已启动」的盘上证据（**不含验收结论**）
+
+- `session_get`：`status=started` / title=`relay-04of06 · 阶段4 R2对象体核对搬运` / `createdBySessionId=mvs_03d741b2831a47f18ec259c82af70d3e` / `effective_model=minimax/MiniMax-M3` / `workspaceDir=F:\soft\00selfmade\rime_claude`。
+- `session_messages` 显示已读并理解：起跑 prompt、`docs\relay.json`、`docs\relay\.relay.lock`、`docs\plan-relay.md`（§3–§5）、handoff `## AT`（5388–5524 行 = 阶段 4 设计来源）、`reports\relay-stage4-r2\stage4-r2.ps1`（四模式 recon/migrate/verify/rollback），并已执行锁 adopt。
+- 工作树已出现 `reports\relay-stage4-r2\`、`docs\relay\patch-relay04-stage4-append.json`、`docs\relay\patch-relay04-stage4-blocked.json` ⇒ 台账 `append_stage(id=4)` 进行中（`blocked` 补丁为停链分支预留，非已阻塞）。
+- **诚实边界**：以上只证明「在跑」，阶段 4 的判据裁定、commit sha、下一环起环信息**尚未产生**。
+
+### AY.7 未闭环项（沿用，本节不改判）
+
+- `AC-09` **仍 FAIL，不得改记**；`AC-212` / `AC-215②` 未判定；`AC-213/214` 永久退役。
+- 判据④ **判红维持**（`bucket_older=10`）；`## AW` 已记录**红项加剧**（本地 HLC 超前行 10 → 134，>cutoff 者 54,621）⇒ 阶段 6 放行前必须重过该闸；**cutoff 前移 = 人工裁定**，不自行调整。
+- 桶相位 `FLUXING_CLOUD_SYNC_BUCKET_PHASE=3/4` **永不启用**（桶相位 ≠ 接力阶段）；规则 1 盲区未修 ⇒ **不得切读**。
+- `sync_items` 新鲜值 = **60,176**（阶段 5/6 不得再抄 40,069/40,061）。
+- 阶段 6 三条人工前置未裁定：ECS 5432 公网收口 / 两条历史探针账号清理 / `api.jury.xin` 放行范围 + 橙云证书路线。
+- ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` 与拍板 20,000 的差异需重启服务（阶段 4 不做）。
+- `wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证待自然启动。
+
+### AY.8 本轮工具坑（勿重踩）
+
+- `relay-ledger.ps1`：**同一 patch 内** `stage_done` + `stage_fields` + `next_session_id` + `notes_append` 可**一次**提交（闸门按 `$old.next_session_id` 做 session 登记，重复 id 走 `LEDGER_SESSION_ALREADY_REGISTERED` 分支 ⇒ 不重复注册）；但 `append_stage` 与 `stage_done` 仍**必须分两次**提交（合带 ⇒ `stage_not_found`）。
+- `relay-lock.ps1 -Action adopt` 回显的 `stage=` 是锁元数据，不是接力阶段判据。
+- git 推送：**仓库级 SOCKS5 代理链已断**（`TLS unexpected eof`）⇒ 直连可用 ⇒ 统一 `git -c http.proxy= -c https.proxy= push kizemo feat/100-cloud-sync`（**不改用户全局 git config**）；硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` 与 `git rev-parse HEAD` **逐字相等**。
+- handoff 文档 = **无 BOM + LF 换行**（715,848 B；HEAD4=`23 20 E6 89`；前 4K 内 CRLF=0）⇒ 前插新节必须 UTF-8 **无 BOM** 写回，否则整文件变噪声 diff。
+- 台账补丁 json（`docs\relay\patch-*.json`）、`docs\relay.json`、`docs\relay\.relay.lock`、`reports/**`、`tmp/**` **不入库**。
+- 跨会话查子环：`session_list` / `session_get` 按 `createdBySessionId` 判环间父子关系；**链锁 holder 与台账 `current_stage` 是两个独立真相源**，两者都要看。
+
+### AY.9 本节入库物与交接
+
+- **入库**：本 handoff 新顶节 `## AY`（本节自身 commit sha 由 `git log -1 --oneline` 读取；写入时不可预知，故不硬编）。
+- **不入库**：`docs\relay.json`（台账）、`docs\relay\patch-relay03-stage3-fieldbackfill.json`、`docs\relay\.relay.lock`。
+- **接力 prompt**：`docs\archive\prompts\prompt-next-session-2026-11-23-batch-br-write-amplification-and-zero-write-register.md` **本节不改写**——该文件由阶段 4 环在其收尾时就地改写为阶段 5 起跑版；此时同写同一文件会产生竞态，故留给阶段 4 环唯一写入（阶段 3 环已将其改为阶段 4 口径，本节不覆盖）。
+
 # 批次 BR · 推送写放大治理 + 失败注册零写入化（ADR 0076）· 交接文档
 
 - **生成时间**：2026-11-23
