@@ -5385,6 +5385,54 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 5. **`Import-Csv -Delimiter "`t"` 读 `gap-classified.tsv` 时表头分隔符要显式给**；`legacy_hlc` 列在 `gap-classified.tsv` 里承载的是**桶侧** HLC（列名易误读为 legacy 表）。
 6. **侧车行末无换行 / 格式差异会让整文件 diff 报出上千行假变更** ⇒ 必须按**键**（`row\t<item_key>`）做逐键差分，再统计「值变了多少条」；本环按整行 diff 曾误得「1,040 行变更」，键级差分实为 **16 条**。
 
+## AT（2026-12-01 · 第 3 代链 `relay-03of06` 阶段 4「R2 对象体核对与搬运」：只读 recon 完成 `RECON_VERDICT=OK` · 搬运未开始 · 工具预算超阈 ⇒ 协议停链 `blocked` · 待人工换代）
+
+### AT.1 背景与目标
+
+- 阶段 4 定义（`docs/plan-relay.md` §2，判据逐字）：逐 key 存在性核对 + 可解密回读；缺项清单落盘；R2 与 ECS 两端 key 集合差分 = 0（缺项以清单形式留证，不静默补写）；搬运前先出可回滚方案、逐对象「期望 vs 实际」对照。
+- 本环 = 第 3 代链阶段 4 环，会话 `mvs_3f49f4b31a6e4a508a393a23243d62a8`，接管锁自上一环（阶段 3 环 `ea00cbe` 收口后）。
+- **停链原因**：单轮工具调用 > 40 未收敛（hook 实测触发点 47 次）⇒ 按接力 prompt 红线 + `docs/agent-relay.md` §2 第 4 步 + `plan-relay.md` §4「停链后不可直接续链」执行停链收口：台账 `set_status=blocked` + `blocked_on` 写明缺项 + 释放锁 + **不新建会话**。恢复唯一路径 = 人工换代（归档旧台账 → 重跑 `start-relay.ps1`）。
+
+### AT.2 已达成（全部盘上回读，证据目录 `reports\relay-stage4-r2\`）
+
+1. **台账两段式第一段已提交**：`append_stage(id=4)` 成功（before=`6F361E51…` after=`FFD042A01E8657630D95643FF545A6E98103712CD492A0FA3034997B2715FF14`），stages 3→4，阶段 4 = `pending`。本收口为第二次闸门提交（`blocked`，不 `stage_done`、不 `bump`）。
+2. **探针修复坐实**：`stage4-r2.ps1` 的 `Run-D1`（:28-43）= `npx --no-install wrangler d1 execute fluxing-sync --remote --json --command <sql>`（在 `cloud/fluxing-sync` 目录内直连 npx）。首跑失败根因 = `--file=<sql>` 只返回执行摘要（`Total queries executed / Rows read / …`）**不返回行数据** ⇒ `UNSAFE_KEY id= key=` 空。修复版重跑成功。
+3. **recon 重跑成功**（后台任务终态 `RECON_EXIT=0`；`recon-run.log` 三行；`recon-verdict.json` 时间戳 `2026-12-01T15:09:27+08:00`）：
+   - D1 `sync_buckets` = **1,024 行** / Σ`item_count` = **94,589**（与 2026-11-27 17:21:22 冻结登记一致）/ Σ`cipher_len` = **27,075,156 B**（≈25.8 MiB ⇒ 搬运体量小，单 tar 可行）。
+   - D1 `sync_items` = **60,176 行** ≠ 冻结基线 40,069（**+20,107，漂移坐实**，推测为 phase-0 老端点正常增量，未归因）⇒ 按现状搬运（阶段 4 判据 = R2↔ECS 一致，非特定行数）；**阶段 5 重灌与阶段 6「云端历史条数」前置必须用新鲜值，不得再抄 40,069/40,061**。
+   - ECS 对象根 `/var/lib/fluxing-sync/objects` = **0 文件**（`ecs-before.txt` 空态留证，sha256 = `E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855` = 空内容指纹）。
+   - **missing = 1,024（全量 key）/ extras = 0** ⇒ 缺项清单 = 全量 key 集，已落盘 `missing-keys.txt`；`RECON_VERDICT=OK`。
+   - `d1_buckets_sha256` = `7EE5CAF7492898CB065CDD40C5EC2BB132AF6766391D2D30719FC5C4FD4B460D`；`d1_items_sha256` = `8845A88F9FB4A2A2C421D01664EFEE5179344186CC363E35C86A37B50A7DC455`。与冻结快照 sha `0B3B1D34…` 不同属**序列化口径差异**（行数与 Σ 一致），不作漂移判据；`sync_items` 行数漂移才是坐实项。
+4. **两条通道实测可用**：R2 读 = `wrangler r2 object get fluxing-sync/<key> --remote --file=<绝对路径>`（既有 OAuth，`HELP_EXIT=0`）；ECS = `ssh ubuntu@124.223.115.201`（私钥 `E:\Users\Duanyi\.ssh\id_ed25519` 经 `C:\Users\Duanyi\.ssh\config` 生效，`sudo -n` 免密，磁盘 61G 可用/47%）。
+5. **生产零写入**：D1/R2/Cloudflare 全程只读；ECS 零写入；未杀/未重启 WeaselServer（pid 620164 存活，1.3.15）。
+
+### AT.3 未达成（停链时的诚实边界）
+
+- **migrate 未跑**（R2 下载 → 逐件 size/sha256 → tar+scp → 远端解包 chown/chmod）；**verify 未跑**（`compare.csv` 1,024 行「期望 vs 实际」对照未产出）⇒ 阶段 4 判据「两端 key 集合差分 = 0」**未达成**（当前差分 = 1,024，以缺项清单留证）。
+- **R2 侧逐 key 存在性未单独枚举**：本轮 recon 的期望集来自 D1 `r2_key` 列，missing 清单是「D1 期望 vs ECS 实际」差分；R2 对象体是否逐 key 真实存在，留待下一环 migrate 前置核对（取不到 key = 硬判据不成立 ⇒ 停链回问）。
+- **「可解密回读」子判据 = 未判定**：服务端无解密密钥（E2E，`AUTH_PEPPER` 只用于 verifier 且生产值不可获得）⇒ 结构性不可行，诚实登记留待阶段 6 客户端真机轮；主判据 = 密文完整性（size == `cipher_len` 且 sha256(R2 下载件) == sha256(ECS 落盘件)）。**不得自称 PASS**。
+- **可回滚方案未出独立文档**：设计已定案（AT.4），下一环搬运前须正式落文档。
+
+### AT.4 搬运与回滚设计（已定案，未执行；下一环据此正式化）
+
+- **搬运**：并行下载 throttle 4 → 逐件断言 size == `cipher_len` + sha256 → 单 tar + scp → 远端 `sudo` 解包 / `chown fluxing:fluxing` / `chmod` → 全量 sha256 清单比对 `compare.csv`（1,024 行，期望 = D1 `cipher_len` + R2 下载件 sha256，实际 = ECS 落盘 size + sha256）。
+- **回滚**：只删 `added-keys.txt` 所列文件；前置 = `ecs-before.txt` 空态留证（sha `E3B0C442…`）证明无既有文件 ⇒ 删除不伤存量。
+- **migrate 前置校验**：ECS 枚举与 recon 时逐字节相等（防并发写入）；不等 ⇒ 停链回问。D1 新鲜值重读（`sync_items` 已漂移，桶表也可能再变）。
+- **授权边界**：ECS 对象目录写入 = plan §2 阶段 4 明文授权；**写 D1/R2/Cloudflare 本身（补写/删除/改绑定/改 env+deploy）= 人工检查点**，停链回问。「不静默补写」= 每次写入留证 + 可回滚，不是禁止搬运。
+
+### AT.5 本轮新工具坑
+
+1. **`wrangler d1 execute --file=<sql>` 只返回执行摘要不返回行数据** ⇒ 取行必须 `--command` 内联（探针 `Run-D1` 已修，:28-43）；`d1-buckets-raw.txt` 中旧 `--file` 摘要输出已被重跑覆盖。
+2. 后台任务输出必须 `*> 日志文件` 重定向（管道 `| Select-Object` 在后台 ⇒ exit 1 无输出，AS.10 坑 2 复证）；本轮后台 recon 以 `recon-run.log` + `recon-verdict.json` 落盘判据收口，任务终态已读（§6 硬约束满足，无悬空后台任务）。
+
+### AT.6 停链裁决与恢复路径
+
+- **裁决**：严格按 `agent-relay.md` §2 第 4 步 + `plan-relay.md` §4 执行 `blocked` + `blocked_on` + 释放锁 + 不建会话；「保持 running 续环」属偏离协议，**未采纳**（需人工授权才可偏离）。
+- **恢复 = 人工换代**：归档旧台账 → 重跑 `start-relay.ps1` → 新链从阶段 4 续跑。recon 证据可复用（不必重做只读核对），但 migrate 前必须重读 ECS 枚举 + D1 新鲜值确认无漂移。
+- **判据现状不变**：AC-09 仍 FAIL（不得改记）；AC-212 / AC-215② 未判定；AC-213/214 永久退役；判据④ 判红（10 条真实内容变更）维持；桶阶段相位冻结 0/1，阶段 3 切读仍禁（规则 1 盲区未修）。
+- **未闭环遗留（不阻塞阶段 4）**：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 未跑；侧车 `phase` 写回 0 未验证（等自然启动，禁杀进程）；阶段 6 三条人工前置（ECS 5432 公网收口 / 两条探针账号清理 / api.jury.xin 放行范围+橙云证书路线）；§1.3 条款 3 cutoff 前移 = 人工裁定；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
+- 证据全路径：`F:\soft\00selfmade\rime_claude\reports\relay-stage4-r2\`（`stage4-r2.ps1` 四模式 recon/migrate/verify/rollback、`recon-run.log`、`recon-verdict.json`、`missing-keys.txt`、`extras-keys.txt`、`ecs-before.txt`、D1 原始回读文件）。
+
 ## AS（2026-11-29 11:46 · 第 3 代链 `relay-03of06` 阶段 3「P0 假空修复环」：机制定性 + ADR 0082 快照新鲜度/归属护栏 + 12 条新用例 + 短路鉴别力实验 + 门禁判绿 · **已入库推送 `ea00cbe`**）
 
 ### AS.1 背景与目标
