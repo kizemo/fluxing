@@ -5657,3 +5657,87 @@ older_attrib rows=10 residue=0 red=10 device_differs=0 cutoff_ms=1795565189774
 - 下一环 = **relay-03of06 · 阶段 3 零改动复核环**（复核对象 `## AS` = 第 3 代阶段 3「P0 假空修复环」，含 ADR 0082 快照新鲜度/归属护栏、门禁 `PASS=1059 FAIL=0`）；同样**零改动**，产出 `docs\relay\stage-3-recheck-20261201.md` + handoff 新顶节 + 接力 prompt 就地改写。
 - 阶段 4 = 真实重心（R2 对象体核对与搬运）：顺序与硬判据见 `docs\plan-relay.md` §2 与 `## AT.4` / `## AT.5`（recon 重跑 → 回滚方案落文档 → 逐 key 存在性核对 → migrate → verify 两端差分 = 0 → §3 六步收口转阶段 5）。
 - 未闭环遗留（不阻塞阶段 3/4，同 AW.4）：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置（ECS 5432 公网收口 / 两条历史探针账号清理 / `api.jury.xin` 放行范围 + 橙云证书路线）未裁定；§1.3 条款 3 cutoff 前移待人工裁定；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
+
+---
+
+## AX — 第 4 代阶段 3 零改动复核环收口（2026-12-01 · relay-03of06 · 判据①–⑤ 全 PASS · 零改动）
+
+> 本节 = 第 4 代链阶段 3（零改动复核环）收口，自带完整背景 / 目标 / 进度 / 计划 / 裁决。执行会话 = `mvs_a8a63732f50f4fedb04518e3cdf3ef3f`；派工来源 = `mvs_03d741b2831a47f18ec259c82af70d3e`（阶段 2 复核环，`## AW`）。复核全文 = `docs\relay\stage-3-recheck-20261201.md`（盘上，21,894 B，12 节）。
+
+### AX.1 背景与目标
+
+- 第 4 代链六阶段语义以 `docs\plan-relay.md` §2「2026-12-01 变更通知（第 4 代换代）」为准：阶段 1 = 确认环（已 PASS，`## AV`）、阶段 2 = 零改动复核 `## AR`（已 PASS + 判据④ 判红加剧，`## AW`）、**阶段 3 = 本环**（零改动复核 `## AS`）、阶段 4 = R2 对象体核对与搬运（真实重心）、阶段 5 = PG 快照重灌、阶段 6 = 切源 W7 四段收口。**桶相位 ≠ 接力阶段**。
+- 本环唯一目标 = **核对第 3 代 `## AS`（P0 假空修复环 · ADR 0082 · 门禁 PASS=1059 FAIL=0）的证据与结论在当前时点是否仍成立**，据此给出阶段 3 裁定。
+- 本环**零改动**：不重做修复、不重跑短路鉴别力实验（会改源码）、不重跑取证 runner（`classify-r2-reread.ps1`）、不改产品代码、不出包、不装机、**生产 D1/R2/Cloudflare 零写入**。写集 = `docs\relay\stage-3-recheck-20261201.md` + 本节 + 接力 prompt 就地改写；脚本与日志落 `tmp\relay04\**`（不入库）。
+
+### AX.2 五判据裁定（盘上回读）
+
+| 判据 | 裁定 | 依据 |
+|---|---|---|
+| ① 机制定性仍成立 | **PASS** | `matched` 语义仍在 `CloudSyncService.cpp:1419-1431`；ADR 0078 的 D2/D3/D4/D5 护栏在位（`CloudRimeUserDictBackend.cpp:455/465/511/546`、`CloudSyncService.cpp:1210/1530-1532`、`CloudUserDictIo.cpp:127/140/151`）；librime `user_dict_manager.cc:73-105` = `UserDbMerger` 合并语义；P3 已闭合（`FindFreshenedSnapshotIndex`；`FindSnapshotFile` 函数本体已删，现码仅 `:245` 注释残留 1 处）；本地快照 TSV data **94,611** 行 ≫ 67 ⇒「本地词典被读空」仍不成立 |
+| ② ADR 0082 落码仍成立 | **PASS** | 三纯函数（`CloudUserDictIo.h:163/172/177/183`、`.cpp:165/180/197`）+ 备份前后双探测（`CloudRimeUserDictBackend.cpp:422-429/431/436`）+ 无回退（`:437-440`）+ 归属优先（`:270-276`）+ 诊断行 `userdict snapshot_stale_skipped=`（`:468`）逐字在位 |
+| ③ 12 条新用例仍成立 | **PASS** | 现码 `"P0-S3 ` 断言行 = **12**（`TestFluxingCloud.cpp:6610`，调用点 `:6974`）；门禁输出 `[PASS] P0-S3` 命中 **12** ⇒ 探针确实执行到新用例，非旧 exe 假绿 |
+| ④ 短路鉴别力实验证据仍成立 | **PASS** | 绿态 `tmp\relay03\gate-test-20261129.log`（59,236 B / sha256 `58961619…2B2CB1`）= `PASS=1059 FAIL=0` / `ALL PASS`；红态 `tmp\relay03\gate-test-short-20261129.log`（59,234 B / sha256 `F9CF8196…1AEB02B`）= `PASS=1050 FAIL=9` / `FAILED`，9 条 `[FAIL]` 逐条可回读（新用例 5 条 + 既有 ADR 0078 用例 4 条 ⇒ D2/D3 是活代码）；`SHORT-CIRCUIT-POINT` 残留 = **0** |
+| ⑤ 门禁 `PASS=1059 FAIL=0` 仍成立 | **PASS** | 本环重跑 `tmp\relay04\stage3-gate-rerun-20261201.ps1` ⇒ `EXE_EXIT=0` / `PASS=1059 FAIL=0` / `VERDICT: ALL PASS` / `UFFFD_COUNT=0` / `CLANGFORMAT_HUNK_DRIFT=0` / `CLANGFORMAT_WHOLEFILE_DRIFT=3`（HEAD 存量，不判）/ `[PASS] P0-S3` = 12 / `[FAIL]` = 0 行 |
+
+**阶段 3 裁定 = 复核通过（①–⑤ 全部 PASS）⇒ `## AS` 的证据与结论在当前时点全部仍成立 ⇒ 链条推进阶段 4。**
+
+判据④（桶侧不得旧于本地）**不在本环判据内**（属阶段 2 判据，`## AW` 已裁为判红维持且加剧）⇒ 本环只做只读旁证（AX.4），**不改判、不改口径、不改 cutoff**（cutoff 前移 = 人工裁定）。
+
+### AX.3 三档结论
+
+**已验证（盘上回读、可复现）**
+
+1. `## AS` 五项判据对应的全部证据当前时点仍成立（门禁、短路日志、落码、用例、机制定性）。
+2. ADR 0082 落码在位且**自 `ea00cbe` 起无人改动**（写集 git 差分为空 + exe 未重编仍代表 HEAD）。
+3. 门禁当轮实测绿：`PASS=1059 FAIL=0` / `UFFFD_COUNT=0` / `CLANGFORMAT_HUNK_DRIFT=0`。
+4. ADR 0078 的 D2/D3/D4/D5 一行未动；短路标记残留 0。
+5. 本地词典**未被读空**（快照 data 94,611 行、侧车 94,589 行，均 ≫ 67）。
+6. 侧车仍 `phase=0`、User 级 `FLUXING_CLOUD_SYNC_BUCKET_PHASE=0` ⇒ 桶阶段 3/4 未启用。
+
+**推断（基于已验证事实）**
+
+1. 第 3 代阶段 3 的修复成果至今未被任何后续提交推翻 ⇒ 切源硬前置「P0 假空：失败复现用例 + 通过用例均在门禁内可复跑」满足。
+2. `## AS.7` 的 10 条红行归因（真实内容变更）继续有效，可直接用于阶段 6 的闸门说明。
+
+**未验证 / 诚实边界（本环不得宣称）**
+
+1. 精确逐键四分类（`equal / newer / older / unmapped`）**未在本环重算** —— 需重跑取证 runner `classify-r2-reread.ps1` ⇒ 本环明令不重跑；判据④ 逐键结论沿用 `## AR` 缓存 + `## AW` 结论 + 本环三条只读旁证。
+2. **ADR 0082 真机未被触发** —— `## AS.6` 已诚实登记「装机窗口内未命中任何 `userdict snapshot_stale_skipped` 诊断行」；本环不重做真机轮 ⇒ 该边界继续有效，**不得**宣称「护栏已在真机生效」。
+3. 本环**未出包、未装机、未动版本号** ⇒ 1.3.15 三处 sha256 全等结论沿用 `## AS.6`，本环不复验。
+4. **生产 D1/R2/Cloudflare 本环零查询、零写入** ⇒ `sync_items` 新鲜值沿用 **60,176**，本环未独立复核。
+5. 阶段 6 三条人工前置、§1.3 条款 3 cutoff 前移、ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异 —— 原样移交。
+
+### AX.4 本环只读旁证（判据④ 旁证 · 不重判）
+
+- 真实侧车 `D:\Program Files\fluxing\user1\fluxing\fluxing-cloud-sync.state`：12,284,547 B / mtime `2026-12-01T16:25:28` / sha256 `C1A35692…F3FFB9D`（阶段 2 环 15:22:09 读数 `79F5BDD6…` ⇒ 侧车继续前进）；rows **94,589** / brows **1,024** / `s2:` **94,589** / `phase=0` / `seq=93006`（阶段 2 环 92,990 ⇒ +16）/ `bseq=4872`。
+- 行级 HLC：distinct **19** / max `1796109547322`；**> 桶侧 max（`1795771282333`）= 134 行**（与阶段 2 环**同值**，**未再扩大**）；恰为 `1795831246978` = **10** 行；> cutoff（`1795565189774`）= **54,621**。
+- 10 条红行键集与 `## AS.7` 登记**逐字一致**（地 / 得 / 打折 / 知识地图 / 血糖 / 记得 / 谁 / 调 / 这 / 这几轮），各带 `s2:` 语义指纹（逐条见复核全文 §8 表）⇒ `## AS.7` 归因前提仍成立。
+- ⇒ **判红维持且未进一步加剧**；**不改判、不改口径、不改 cutoff**。
+
+### AX.5 红线现状（不变 / 未改记）
+
+- **AC-09 仍 FAIL 不得改记**（只有日志出现 `AC09_VERDICT=PASS` 才可改）；AC-212 / AC-215② 未判定；AC-213 / AC-214 永久退役。
+- **判据④ 判红（`bucket_older=10`）维持**；**阶段 6 放行前必须重过该闸**。
+- **桶相位冻结 0/1**（3 切读 / 4 退役永不启用）；规则 1 盲区未修 ⇒ **不得切读**。（桶相位 ≠ 接力阶段。）
+- 生产 D1/R2/Cloudflare 本环**零写入**；未动用户词典数据 / 注册表（`HKLM\Software\Fluxing\Weasel`、`HKCU\Software\Fluxing` 均未清）；**未杀 / 未重启 `WeaselServer`**（pid **64536**，启动 `2026-12-01T07:51:59`，1.3.15.0，与阶段 2 环同 pid）。
+- 本环**零产品代码改动 / 零出包 / 零装机 / 零生产写**。
+
+### AX.6 本轮工具坑（勿重踩）
+
+1. **bash 工具在本机落到 PowerShell 语义**：`cd X && …`、`<<EOF` heredoc、`pwsh -Command` 内联 `$` 全部被吞或报错 ⇒ **逻辑一律写进 `.ps1` 再 `-File` 跑**（与 `## AW.5` 坑 2/3 同源，本环再次验证）。
+2. **门禁 exe 复用判据**（省一次 msbuild 的合法条件）：写集 git 差分为空 + exe mtime 晚于全部源文件 + exe sha256 与 `## AV` 记录逐字相同，三条同时成立才可复用；否则假绿。
+3. **跑门禁前必须设 `$env:FLUXING_CLOUD_SYNC_BUCKET_PHASE='0'`**（否则测试进程继承 User 级相位 ⇒ 成批假失败）。
+4. **缓存 D1 JSON 结构** = `[{ "results": [...] }]` ⇒ 解析须取 `$j[0].results`。
+5. **侧车行格式** = `row\t<text_key>\t<hlc_ms>\t<counter>\t<device>\t<s2:…>`；文本键内含**字面** `\t` ⇒ 切分只按真实制表符。
+6. **git 推送通道**：仓库级 SOCKS5 代理链当前断（`TLS unexpected eof`），直连可用 ⇒ 走**直连覆盖**（`git -c http.proxy= -c https.proxy= …`），**不改用户全局 git config**（与 `## AW.5` 坑 1 同源）。
+7. **台账闸门两次提交**：`append_stage` 必须与 `stage_done` **分两次**提交（单 patch 合带 ⇒ `stage_not_found`）；每次提交前先 `-Action status` 取 sha256 并带 `-ExpectSha256`。
+8. **`relay-lock.ps1 -Action adopt` 回显 `stage=1`** ⇒ 属锁元数据，**不是**接力阶段判据；阶段号一律以台账 `current_stage` 为准。
+
+### AX.7 收口动作与移交
+
+- 台账闸门**两次提交**：① `append_stage(id=3)`；② `stage_done=3` + `stage_fields` + `bump_current_stage=true` + `notes_append` / `ledger_docs_append`（纯 ASCII 字符串条目）⇒ `current_stage` 由 3 → **4**。
+- git 收口 commit 携带本节 + `docs\relay\stage-3-recheck-20261201.md` + prompt 改写（docs 前缀、**显式三路径**）；push 硬判据 = `git ls-remote kizemo refs/heads/feat/100-cloud-sync` == `git rev-parse HEAD`（直连覆盖，见 AX.6 坑 6）。
+- 下一环 = **relay-04of06 · 阶段 4「R2 对象体核对与搬运」**（真实重心）：重跑 recon 刷新（ECS 枚举 + D1 新鲜值确认无漂移；`sync_items` 新鲜值 = **60,176**）→ 把 `## AT.4` 回滚方案正式落文档 → R2 逐 key 存在性核对（**取不到 key ⇒ 硬判据不成立 ⇒ 停链回问**）→ migrate（throttle 4 下载；逐件 `size == cipher_len + sha256`；单 tar + scp；远端 sudo 解包 / chown / chmod）→ verify（`compare.csv` 1,024 行期望 vs 实际，**两端差分 = 0**）→ 按 `docs\plan-relay.md` §3 收尾六步收口转阶段 5。
+- 「可解密回读」**诚实登记未判定**（E2E 无解密密钥、`AUTH_PEPPER` 生产值不可获得 ⇒ 服务端结构性不可行）⇒ 留待阶段 6 客户端真机轮，**不得自称 PASS**。
+- 未闭环遗留（不阻塞阶段 4，同 AX.3 未验证段）：`reports\relay-stage2-wb\wb-probe.ps1 -Stage cleanup` 未跑；侧车 phase 写回验证等自然启动；阶段 6 三条人工前置未裁定；§1.3 条款 3 cutoff 前移待人工裁定；ECS env `WRITE_BUDGET_ROWS_PER_DAY=80000` vs 拍板 20,000 差异（改它要重启服务，阶段 4 不做）。
