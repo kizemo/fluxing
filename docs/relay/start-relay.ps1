@@ -380,7 +380,7 @@ if (-not $DryRun -and -not (Test-Path -LiteralPath $ledgerPath)) {
     concurrency     = 'relay-lock.ps1 (atomic CreateNew) + one in_progress stage at a time'
     next_stage_target = $Target
     model_policy    = [ordered]@{
-      preferred            = 'minimax/MiniMax-M3'
+      preferred            = 'minimax/MiniMax-M3.1-Flash'
       fallback_day         = 'custom_provider:provider-aa5659/auto'
       fallback_night       = 'custom_provider:provider-aa5659/deepseek-v4.1-flash-1017'
       fallback_day_window  = '08:00-19:00 Asia/Shanghai'
